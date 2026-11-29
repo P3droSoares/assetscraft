@@ -264,6 +264,13 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Link of a milestone in the history (sprite ↔ its animations).</summary>
+    [RelayCommand]
+    private void OpenMilestoneLink(MilestoneMessageViewModel milestone)
+    {
+        if (milestone.LinkId is { } id) _flow?.Open(id);
+    }
+
     [RelayCommand]
     private async Task Animate()
     {
@@ -587,6 +594,9 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         var selected = Sprites.FirstOrDefault(v => v.FullPath == keep) ?? Sprites.FirstOrDefault();
         if (selected == SelectedSprite) LoadSheet(); // same version: metadata/GIFs may have changed
         else SelectedSprite = selected;
+        // first version ready: the asset moves from Descrever to Refinar (animations start from a base, no Refinar)
+        if (Sprites.Count > 0 && !IsAnimation && !_session.HasMilestone(Milestones.Refine))
+            _session.AddMilestone(Milestones.Refine, $"Refinar · {Sprites[^1].Name} pronta");
         _flow?.OnFilesChanged();
     }
 

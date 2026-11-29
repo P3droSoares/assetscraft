@@ -2,36 +2,9 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using AssetsCraft.Core.Projects;
+using AssetsCraft.Core.Sessions;
 
 namespace AssetsCraft.Desktop.ViewModels;
-
-public enum StepState { Done, Active, Open, Locked }
-
-/// <summary>One pill of the stepper at the top of an asset.</summary>
-public sealed partial class StepViewModel(AssetStep step, int number) : ObservableObject
-{
-    public AssetStep Step { get; } = step;
-    public int Number { get; } = number;
-    public string Label => Step switch
-    {
-        AssetStep.Describe => "Descrever",
-        AssetStep.Refine => "Refinar",
-        AssetStep.Animate => "Animar",
-        _ => "Enviar ao jogo",
-    };
-    public bool IsFirst => Number == 1;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDone), nameof(IsActive), nameof(IsLocked), nameof(ShowNumber))]
-    private StepState _state;
-
-    [ObservableProperty] private string _hint = "";
-
-    public bool IsDone => State == StepState.Done;
-    public bool IsActive => State == StepState.Active;
-    public bool IsLocked => State == StepState.Locked;
-    public bool ShowNumber => State != StepState.Done;
-}
 
 /// <summary>Hooks a conversation view model needs from the asset it belongs to.</summary>
 public interface IAssetFlow
@@ -41,11 +14,13 @@ public interface IAssetFlow
     Task<bool> ConfirmAsync(string title, string body, string confirm);
     /// <summary>Files of a conversation changed (new version, sent to the game…).</summary>
     void OnFilesChanged();
+    /// <summary>Shows another conversation of this asset (from a milestone link in the chat).</summary>
+    void Open(string conversationId);
 }
 
 /// <summary>
-/// The open asset: a stepper (Descrever → Refinar → Animar → Enviar) on top of the conversation of the
-/// current step. Describe/Refine are the sprite's own conversation; Animar is an animation conversation that
+/// The open asset: the conversation of the current step. The flow's milestones (Descrever → Refinar → Animar →
+/// Enviar) are recorded in each chat's history, with links between the sprite and its animations. Describe/Refine are the sprite's own conversation; Animar is an animation conversation that
 /// starts from an approved version of the sprite. The user never has to switch sections to go forward.
 /// </summary>
 public sealed partial class AssetViewModel : ObservableObject, IAssetFlow
@@ -56,8 +31,6 @@ public sealed partial class AssetViewModel : ObservableObject, IAssetFlow
     {
         Asset = asset;
         _owner = owner;
-        var n = 1;
-        foreach (var s in asset.Steps) Steps.Add(new StepViewModel(s, n++));
         // reopen where the user left off: the newest animation if there is one, otherwise the sprite itself
         _current = _owner.ViewModelFor(asset.Animations.FirstOrDefault() ?? asset.Root, this);
         _shownAnimation = Current.IsAnimation ? asset.Animations.FirstOrDefault() : null;
@@ -67,7 +40,6 @@ public sealed partial class AssetViewModel : ObservableObject, IAssetFlow
 
     public AssetItem Asset { get; }
     public string Name => Asset.Name;
-    public ObservableCollection<StepViewModel> Steps { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShowingAnimation), nameof(BaseText))]
@@ -108,62 +80,8 @@ public sealed partial class AssetViewModel : ObservableObject, IAssetFlow
         _owner.RequestComposerFocus();
     }
 
-    // ------------------------------------------------------------------ stepper
-
-    private AssetStep ViewStep => Current.IsAnimation ? AssetStep.Animate
-        : Current.HasNoSprites ? AssetStep.Describe
-        : AssetStep.Refine;
-
-    public void RefreshSteps()
-    {
-        Asset.RefreshState();
-        var view = ViewStep;
-        foreach (var s in Steps)
-        {
-            s.State = s.Step switch
-            {
-                _ when s.Step == view => StepState.Active,
-                AssetStep.Describe => Asset.HasVersions ? StepState.Done : StepState.Open,
-                AssetStep.Refine => !Asset.HasVersions ? StepState.Locked : Asset.Progress > AssetStep.Refine ? StepState.Done : StepState.Open,
-                AssetStep.Animate => !Asset.HasVersions && Asset.Kind != AssetKind.Animation ? StepState.Locked
-                    : Asset.Animations.Count > 0 || Asset.Kind == AssetKind.Animation && Asset.HasVersions ? StepState.Done : StepState.Open,
-                _ => Asset.IsSent ? StepState.Done : Current.HasSelection ? StepState.Open : StepState.Locked,
-            };
-            s.Hint = s.Step switch
-            {
-                AssetStep.Describe => "Conte ao Claude o que você quer: tamanho, estilo, paleta. Anexe referências se tiver.",
-                AssetStep.Refine => s.IsLocked ? "Disponível quando a primeira versão ficar pronta."
-                    : "Peça ajustes no chat; cada ajuste vira uma nova versão, e as antigas continuam salvas.",
-                AssetStep.Animate => s.IsLocked ? "Disponível quando o sprite tiver uma versão."
-                    : "Crie andar, pular, atacar… a partir da versão aprovada. O design do sprite fica fixo.",
-                _ => s.IsLocked ? "Disponível quando houver uma versão para enviar."
-                    : (Current.SendTarget.Length > 0 ? $"Copia o PNG para {Current.SendTarget}" : "Copia o PNG para o projeto do jogo")
-                      + ". Pede confirmação antes e pode ser desfeito com “Remover do jogo”.",
-            };
-        }
-    }
-
-    [RelayCommand]
-    private async Task GoToStep(StepViewModel step)
-    {
-        if (step.IsLocked) return;
-        switch (step.Step)
-        {
-            case AssetStep.Describe:
-            case AssetStep.Refine:
-                if (Asset.Kind != AssetKind.Animation) Show(Asset.Root);
-                break;
-            case AssetStep.Animate:
-                if (ShownAnimation is { } shown) Show(shown);
-                else if (Asset.Animations.FirstOrDefault() is { } latest) Show(latest);
-                else if (Asset.Kind == AssetKind.Animation) Show(Asset.Root);
-                else await AnimateAsync(_owner.ViewModelFor(Asset.Root, this));
-                break;
-            case AssetStep.Send:
-                await Current.SendToGameCommand.ExecuteAsync(null);
-                break;
-        }
-    }
+    /// <summary>Progress of the asset (shown in the sidebar) after its files changed.</summary>
+    public void RefreshSteps() => Asset.RefreshState();
 
     // ------------------------------------------------------------------ IAssetFlow
 
@@ -194,9 +112,17 @@ public sealed partial class AssetViewModel : ObservableObject, IAssetFlow
 
         var created = await _owner.CreateAnimationAsync(Asset, version.FullPath);
         if (created is null) return;
+        sprite.Session.AddMilestone(Milestones.Animate, $"Animar · animações a partir da {version.Name}", created.Project.Id);
         ShownAnimation = created;
         RefreshAnimationChoices();
         Show(created);
+    }
+
+    public void Open(string conversationId)
+    {
+        var item = Asset.Root.Project.Id == conversationId ? Asset.Root
+            : Asset.Animations.FirstOrDefault(a => a.Project.Id == conversationId);
+        if (item is not null) Show(item);
     }
 
     public Task<bool> ConfirmAsync(string title, string body, string confirm) =>

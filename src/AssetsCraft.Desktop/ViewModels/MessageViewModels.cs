@@ -21,6 +21,7 @@ public abstract partial class MessageViewModel : ObservableObject
             ChatRole.User => new UserMessageViewModel(m),
             ChatRole.Assistant => new AssistantMessageViewModel(m),
             ChatRole.Tool => new ToolMessageViewModel(m),
+            ChatRole.Milestone => new MilestoneMessageViewModel(m),
             _ => new NoticeMessageViewModel(m),
         };
         vm.Update(m);
@@ -76,4 +77,17 @@ public sealed partial class ToolMessageViewModel(ChatMessage m) : MessageViewMod
 public sealed partial class NoticeMessageViewModel(ChatMessage m) : MessageViewModel(m)
 {
     public bool IsError { get; } = m.Role == ChatRole.Error;
+}
+
+/// <summary>A step of the asset flow (Descrever, Refinar, Animar, Enviar ao jogo) shown as a divider in the history.</summary>
+public sealed class MilestoneMessageViewModel(ChatMessage m) : MessageViewModel(m)
+{
+    public string Milestone { get; } = m.Milestone ?? "";
+    public string? LinkId { get; } = m.LinkId;
+    public string Time { get; } = m.At.LocalDateTime.ToString("dd/MM HH:mm");
+    public bool IsSend => Milestone == Milestones.Send;
+    public bool HasLink => LinkId is not null;
+
+    /// <summary>In a sprite chat the link opens its animations; in an animation chat it goes back to the sprite.</summary>
+    public string LinkLabel => Milestone == Milestones.Animate && Text.StartsWith("Animar · base") ? "Abrir sprite" : "Abrir animações";
 }

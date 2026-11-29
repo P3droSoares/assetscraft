@@ -45,12 +45,21 @@ public sealed class ProjectSession : IAsyncDisposable
         SyncManagedFiles(store.TemplateDir, project.Path, project.Kind);
 
         if (_messages.Count == 0 && project.Kind == AssetKind.Animation && project.BaseSpriteName is { } baseName)
+        {
+            _messages.Add(new ChatMessage
+            {
+                Role = ChatRole.Milestone,
+                Milestone = Milestones.Animate,
+                Text = $"Animar · base {baseName}",
+                LinkId = project.BaseConversationId,
+            });
             _messages.Add(new ChatMessage
             {
                 Role = ChatRole.System,
-                Text = $"Base: **{baseName}** (idle). O design dele fica fixo; descreva a animação que você quer " +
+                Text = "O design do sprite base fica fixo; descreva a animação que você quer " +
                        "(ex.: “andar para a direita, 6 quadros”). Cada pedido acrescenta uma animação à folha.",
             });
+        }
 
         // Shared runtime already installed: linking is instant, no install needed
         // (also migrates conversations linked to an older runtime or with a private node_modules).
@@ -189,6 +198,7 @@ public sealed class ProjectSession : IAsyncDisposable
         }
 
         var isFirstRequest = !Messages.Any(m => m.Role == ChatRole.User);
+        if (isFirstRequest && Project.Kind != AssetKind.Animation) AddMilestone(Milestones.Describe, "Descrever");
         AddMessage(new ChatMessage
         {
             Role = ChatRole.User,
@@ -389,6 +399,15 @@ public sealed class ProjectSession : IAsyncDisposable
         foreach (var m in _messages.Where(m => m.IsStreaming)) m.IsStreaming = false;
     }
 
+    /// <summary>Records a step of the asset flow (Descrever, Refinar, Animar, Enviar ao jogo) in the chat history.</summary>
+    public void AddMilestone(string milestone, string text, string? linkId = null) =>
+        AddMessage(new ChatMessage { Role = ChatRole.Milestone, Milestone = milestone, Text = text, LinkId = linkId });
+
+    public bool HasMilestone(string milestone)
+    {
+        lock (_lock) return _messages.Any(m => m.Milestone == milestone);
+    }
+
     private void AddMessage(ChatMessage m)
     {
         lock (_lock) _messages.Add(m);
@@ -497,16 +516,18 @@ public sealed class ProjectSession : IAsyncDisposable
         Project.SentVersion = Path.GetFileName(sheetFull);
         Project.SentPath = dest;
         _store.Save(Project);
-        NotifyChanged();
+        var rel = Path.GetRelativePath(game.Path, dest).Replace('\\', '/');
+        AddMilestone(Milestones.Send, $"Enviado ao jogo · {Path.GetFileName(sheetFull)} → {rel}");
         return dest;
     }
 
     /// <summary>Undoes the last send: deletes the PNG from the game and restores what it had replaced.</summary>
     public void RemoveFromGame(GameProject game)
     {
+        var sent = Project.SentPath is { } p ? Path.GetRelativePath(game.Path, p).Replace('\\', '/') : null;
         ConversationFiles.RemoveFromGame(Project, game);
         _store.Save(Project);
-        NotifyChanged();
+        AddMilestone(Milestones.Unsend, sent is null ? "Removido do jogo" : $"Removido do jogo · {sent}");
     }
 
     /// <summary>Resolves a path relative to the workspace, refusing anything outside it.</summary>

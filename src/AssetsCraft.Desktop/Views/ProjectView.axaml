@@ -226,6 +226,24 @@
                   </Expander>
                 </DataTemplate>
 
+                <!-- milestone of the asset flow: Descrever, Refinar, Animar, Enviar ao jogo -->
+                <DataTemplate DataType="vm:MilestoneMessageViewModel">
+                  <Grid ColumnDefinitions="*,Auto,*" Margin="0,14,0,10">
+                    <Border Classes="milestone-line" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Classes="milestone" Classes.sent="{Binding IsSend}" Margin="10,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Classes="milestone-dot" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Text}" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Classes="mono faint" FontSize="10" Text="{Binding Time}" VerticalAlignment="Center" />
+                        <Button Classes="text" FontSize="11" Padding="6,1" Content="{Binding LinkLabel}" IsVisible="{Binding HasLink}"
+                                Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).OpenMilestoneLinkCommand}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="milestone-line" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+
                 <DataTemplate DataType="vm:NoticeMessageViewModel">
                   <Border Classes="msg-notice" Classes.error="{Binding IsError}">
                     <SelectableTextBlock Classes="faint" FontSize="12" views:MarkdownText.Source="{Binding Text}" TextWrapping="Wrap" />
