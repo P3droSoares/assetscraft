@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -6,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using AssetsCraft.Core.Library;
 using AssetsCraft.Core.Projects;
+using AssetsCraft.Core.Sessions;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
@@ -46,6 +48,8 @@ public sealed partial class LibraryEntryRow : LibraryRow
     private readonly LibraryViewModel _owner;
     private IImage? _thumb;
     private bool _thumbLoaded;
+    private IImage? _preview;
+    private bool _previewLoaded;
 
     public LibraryEntryRow(LibraryViewModel owner, LibraryEntry entry, IReadOnlyList<ConversationItem> conversations, bool indent)
     {
@@ -63,20 +67,39 @@ public sealed partial class LibraryEntryRow : LibraryRow
     public bool HasConversations => Conversations.Count > 0;
     public string ConversationsText => Conversations.Count == 1 ? "1 conversa" : $"{Conversations.Count} conversas";
 
-    /// <summary>Sprite: the region cut from its atlas; image: a small decode; others: none (an icon shows).</summary>
+    /// <summary>
+    /// Sprite: the region cut from its atlas; image: a small decode; map: its preview shrunk; others: none (an icon shows).
+    /// </summary>
     public IImage? Thumb
     {
         get
         {
             if (_thumbLoaded) return _thumb;
             _thumbLoaded = true;
-            _thumb = _owner.ThumbFor(Entry);
+            _thumb = Entry.Kind == LibraryKind.Map ? LibraryViewModel.Shrink(Preview as Bitmap, 64) : _owner.ThumbFor(Entry);
             return _thumb;
         }
     }
 
     public bool HasThumb => Thumb is not null;
     public bool HasNoThumb => !HasThumb;
+
+    /// <summary>
+    /// The big picture on hover: the sprite (scaled up crisp), the image, or the map rendered (newest render of its
+    /// conversation, else the baked ground). Null when there is nothing to show.
+    /// </summary>
+    public IImage? Preview
+    {
+        get
+        {
+            if (_previewLoaded) return _preview;
+            _previewLoaded = true;
+            _preview = _owner.PreviewFor(this);
+            return _preview;
+        }
+    }
+
+    public bool HasPreview => Preview is not null;
 
     /// <summary>Two letters for the type when there is no picture.</summary>
     public string Glyph => Entry.Kind switch
@@ -355,6 +378,92 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         catch (Exception) { }
         return null;
+    }
+
+    // ------------------------------------------------------------------ previews
+
+    private const int PreviewWidth = 320, PreviewHeight = 240;
+
+    internal IImage? PreviewFor(LibraryEntryRow row)
+    {
+        var e = row.Entry;
+        try
+        {
+            switch (e.Kind)
+            {
+                case LibraryKind.Sprite:
+                    return row.Thumb;
+                case LibraryKind.Image when Path.GetExtension(e.FullPath).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp"
+                                            && new FileInfo(e.FullPath).Length < 40_000_000:
+                    return Fit(new Bitmap(e.FullPath));
+                case LibraryKind.Map:
+                    // the conversation's render has every layer; the baked map only the ground the game draws
+                    var render = row.Conversations
+                        .Where(c => c.Project.Kind == AssetKind.Map)
+                        .SelectMany(c => ProjectSession.ListSprites(c.Project))
+                        .OrderByDescending(f => f.LastWriteTimeUtc)
+                        .FirstOrDefault();
+                    return render is not null ? Fit(new Bitmap(render.FullName)) : BakedPreview(e);
+            }
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    /// <summary>Scales the bitmap down (smoothly) to fit the preview box; small ones stay as they are.</summary>
+    private static Bitmap Fit(Bitmap source)
+    {
+        var scale = Math.Min((double)PreviewWidth / source.PixelSize.Width, (double)PreviewHeight / source.PixelSize.Height);
+        if (scale >= 1) return source;
+        var scaled = source.CreateScaledBitmap(Scaled(source.PixelSize, scale), BitmapInterpolationMode.HighQuality);
+        source.Dispose();
+        return scaled;
+    }
+
+    /// <summary>A copy that fits in max×max (the row thumbnail of a map).</summary>
+    internal static Bitmap? Shrink(Bitmap? source, int max)
+    {
+        if (source is null) return null;
+        var scale = Math.Min(1, Math.Min((double)max / source.PixelSize.Width, (double)max / source.PixelSize.Height));
+        return source.CreateScaledBitmap(Scaled(source.PixelSize, scale), BitmapInterpolationMode.HighQuality);
+    }
+
+    private static PixelSize Scaled(PixelSize size, double scale) =>
+        new(Math.Max(1, (int)Math.Round(size.Width * scale)), Math.Max(1, (int)Math.Round(size.Height * scale)));
+
+    /// <summary>The ground baked for the game (maps/baked/&lt;map&gt;/baked.json + PNG chunks), put together small.</summary>
+    private static Bitmap? BakedPreview(LibraryEntry e)
+    {
+        var dir = Path.Combine(Path.GetDirectoryName(e.FullPath) ?? "", "baked", Path.GetFileNameWithoutExtension(e.FullPath));
+        var json = Path.Combine(dir, "baked.json");
+        if (!File.Exists(json)) return null;
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(json));
+        var root = doc.RootElement;
+        int Int(JsonElement el, string name) => el.TryGetProperty(name, out var v) && v.TryGetInt32(out var i) ? i : 0;
+        int w = Int(root, "pixelWidth"), h = Int(root, "pixelHeight");
+        if (w <= 0 || h <= 0 || !root.TryGetProperty("chunks", out var chunks) || chunks.ValueKind != JsonValueKind.Array) return null;
+
+        var scale = Math.Min(1, Math.Min((double)PreviewWidth / w, (double)PreviewHeight / h));
+        var target = new RenderTargetBitmap(Scaled(new PixelSize(w, h), scale));
+        var loaded = new List<Bitmap>();
+        try
+        {
+            using var ctx = target.CreateDrawingContext();
+            using var _ = ctx.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality });
+            foreach (var c in chunks.EnumerateArray())
+            {
+                var file = c.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String ? Path.Combine(dir, f.GetString()!) : null;
+                if (file is null || !File.Exists(file)) continue;
+                var bmp = new Bitmap(file);
+                loaded.Add(bmp);
+                ctx.DrawImage(bmp, new Rect(Int(c, "x") * scale, Int(c, "y") * scale, bmp.PixelSize.Width * scale, bmp.PixelSize.Height * scale));
+            }
+        }
+        finally
+        {
+            foreach (var b in loaded) b.Dispose();
+        }
+        return target;
     }
 
     private Bitmap? Texture(string path)

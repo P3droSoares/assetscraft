@@ -65,7 +65,13 @@
 
         <!-- an item of the game -->
         <DataTemplate DataType="vm:LibraryEntryRow">
-          <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Margin="{Binding Indent}">
+          <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Margin="{Binding Indent}"
+                ToolTip.ServiceEnabled="{Binding HasPreview}" ToolTip.Placement="Right" ToolTip.ShowDelay="250">
+            <!-- hover: the sprite, image or map rendered big -->
+            <ToolTip.Tip>
+              <Image Source="{Binding Preview}" Stretch="Uniform" MaxWidth="320" MaxHeight="240"
+                     RenderOptions.BitmapInterpolationMode="None" />
+            </ToolTip.Tip>
             <Border Classes="lib-thumb" Margin="0,0,10,0" VerticalAlignment="Center">
               <Panel>
                 <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None"
