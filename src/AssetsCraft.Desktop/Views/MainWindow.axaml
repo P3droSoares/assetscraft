@@ -183,15 +183,17 @@
           </MenuItem>
 
           <MenuItem Header="_Mapa" IsEnabled="{Binding IsMapConv}">
-            <MenuItem Header="Abrir a _pintura (paleta, ferramentas, camadas)" InputGesture="P" Command="{Binding OpenMapPainterForCurrentCommand}" />
-            <MenuItem Header="Editor de _colisão" Command="{Binding Conv.OpenToolCommand}" CommandParameter="collision" />
+            <MenuItem Header="_Pincel" InputGesture="P" Command="{Binding OpenMapPainterForCurrentCommand}" />
+            <MenuItem Header="Pincel de _colisão" Command="{Binding Conv.OpenToolCommand}" CommandParameter="collision" />
+            <MenuItem Header="Pincel de _relevo" Command="{Binding Conv.OpenToolCommand}" CommandParameter="relief" />
             <MenuItem Header="Mostrar colisão no mapa" ToggleType="CheckBox" IsChecked="{Binding Conv.ShowCollision}" />
             <Separator />
-            <MenuItem Header="Lápis" InputGesture="B" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Pencil" />
-            <MenuItem Header="Retângulo" InputGesture="R" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Rect" />
-            <MenuItem Header="Balde" InputGesture="F" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Fill" />
-            <MenuItem Header="Borracha" InputGesture="E" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Eraser" />
-            <MenuItem Header="Conta-gotas" InputGesture="I" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Picker" />
+            <MenuItem Header="Selecionar" InputGesture="V" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Select" />
+            <MenuItem Header="Lápis" InputGesture="B" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Brush" />
+            <MenuItem Header="Retângulo" InputGesture="R" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Rect" />
+            <MenuItem Header="Balde" InputGesture="F" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Fill" />
+            <MenuItem Header="Borracha" InputGesture="E" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Eraser" />
+            <MenuItem Header="Conta-gotas" InputGesture="I" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Picker" />
             <Separator />
             <MenuItem Header="Desfazer pintura" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoPaintCommand}" />
             <MenuItem Header="Descartar pintura" Command="{Binding Conv.DiscardPaintCommand}" />
@@ -459,9 +461,6 @@
         <ContentControl.DataTemplates>
           <DataTemplate DataType="vm:AssetDocument">
             <views:AssetView DataContext="{Binding Asset}" />
-          </DataTemplate>
-          <DataTemplate DataType="vm:MapPaintDocument">
-            <views:MapPaintView />
           </DataTemplate>
           <DataTemplate DataType="vm:GitDiffDocument">
             <views:GitDiffView />

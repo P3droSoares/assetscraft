@@ -45,7 +45,14 @@ public static class AssetKinds
             "{\"format\": \"baked\", \"dest\": \"maps/baked/<nome>\"} (mapa assado: o chão desenhado em PNG) — sem ele o jogo " +
             "continua com o desenho antigo. NUNCA rode `node tools/sprite.mjs render` nesta conversa: só o map.mjs gera versões. " +
             "Quando o usuário citar \"[mapa: …]\" no pedido, são coordenadas em tiles (x,y a partir do canto de cima à " +
-            "esquerda) que ele selecionou no visualizador: mude só aquela área, a menos que ele peça mais. Responda com o tamanho " +
+            "esquerda) que ele selecionou no visualizador: mude só aquela área, a menos que ele peça mais. COLISÃO: a colisão de " +
+            "cada mapa é UM arquivo, maps/<mapa>.collision.json nesta conversa (o app espelha no jogo sozinho ao fim do seu turno; " +
+            "o usuário edita o mesmo arquivo pelo pincel de colisão do app, então leia antes de mudar e preserve o que já está lá). " +
+            "Parede = célula da camada \"layer\" com caractere em \"solidChars\" ou da camada de colisão gerada (colisao.csv), " +
+            "mais \"add\" ([[x,y],…] tiles bloqueados), menos \"remove\" (tiles liberados); \"slopes\" = [[x,y,k],…] meio tile na diagonal (k: 2 ◣, 3 ◢, 4 ◤, 5 ◥, a metade cheia); \"boxes\" = [[x,y,w,h],…] em " +
+            "pixels do mundo (casas, cercas, pedras). Para bloquear ou liberar tiles, edite add/remove desse arquivo (se não existir, " +
+            "crie com version 1, layer, solidChars \"^~_\", tileWidth/tileHeight, width/height do mapa); não pinte a camada " +
+            "\"colisao\" nem gere versão só por colisão. \"[colisão: …]\" no pedido são os tiles que o usuário marcou para isso. Responda com o tamanho " +
             "do mapa (tiles e px), camadas, arquivos exportados e o que mudou."),
         new(AssetKind.Tile, "Tiles", "tile", "Novo tileset", "Tiles", false,
             "Estúdio de tile: redesenha um tile de um mapa (aberto pelo botão direito no mapa).",

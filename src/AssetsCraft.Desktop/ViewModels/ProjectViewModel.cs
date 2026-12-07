@@ -249,6 +249,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         RefreshFiles();
         OnPropertyChanged(nameof(SentInfo));
         OnPropertyChanged(nameof(IsSentToGame));
+        if (IsMap) _ = SyncCollisionWithMapAsync();
     }
 
     /// <summary>Undo of "Enviar ao jogo", after confirmation.</summary>
@@ -304,6 +305,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
             RefreshFiles();
             OnPropertyChanged(nameof(SentInfo));
             OnPropertyChanged(nameof(IsSentToGame));
+            if (IsMap) await SyncCollisionWithMapAsync();
         }
         catch (Exception ex)
         {
@@ -600,6 +602,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         await RefreshGameStyleAsync(); // picks up sprites added to the game since the conversation opened
         RefreshPalette();
         await _session.SendAsync(text, files, materials);
+        if (IsMap) await SyncCollisionFromWorkspaceAsync(); // the assistant may have edited the collision
         _ = Item.RefreshSizeAsync(); // references were copied into the conversation
     }
 

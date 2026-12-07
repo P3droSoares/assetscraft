@@ -178,6 +178,11 @@ public sealed class MapCanvas : Control
         AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowCollision));
     public static readonly StyledProperty<bool> CollisionModeProperty =
         AvaloniaProperty.Register<MapCanvas, bool>(nameof(CollisionMode));
+    /// <summary>Relief levels of the map, colored over it when ShowRelief is on.</summary>
+    public static readonly StyledProperty<IReliefView?> ReliefProperty =
+        AvaloniaProperty.Register<MapCanvas, IReliefView?>(nameof(Relief));
+    public static readonly StyledProperty<bool> ShowReliefProperty =
+        AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowRelief));
 
     /// <summary>Right click on a cell outside paint mode (the view opens the tile menu there).</summary>
     public event Action<MapCanvas, int, int, Point>? CellMenuRequested;
@@ -194,6 +199,11 @@ public sealed class MapCanvas : Control
     public ICollisionEditor? Collision { get => GetValue(CollisionProperty); set => SetValue(CollisionProperty, value); }
     public bool ShowCollision { get => GetValue(ShowCollisionProperty); set => SetValue(ShowCollisionProperty, value); }
     public bool CollisionMode { get => GetValue(CollisionModeProperty); set => SetValue(CollisionModeProperty, value); }
+    public IReliefView? Relief { get => GetValue(ReliefProperty); set => SetValue(ReliefProperty, value); }
+    public bool ShowRelief { get => GetValue(ShowReliefProperty); set => SetValue(ShowReliefProperty, value); }
+
+    private WriteableBitmap? _reliefBitmap;   // one pixel per cell, rebuilt when the relief changes
+    private int _reliefBuilt = -1;
     // only the canvas that binds CollisionMode edits (the painter tab); the project's map view just shows it
     private bool IsCollisionEdit => CollisionMode && Collision is not null;
     private bool IsPaintMode => !IsCollisionEdit && Painter?.IsPainting == true;
@@ -222,7 +232,7 @@ public sealed class MapCanvas : Control
     static MapCanvas()
     {
         AffectsRender<MapCanvas>(DocumentProperty, HiddenLayersProperty, ZoomProperty, ShowGridProperty, BackdropProperty,
-            SelectionProperty, HoverProperty, PaintingProperty, ShowCollisionProperty, CollisionModeProperty);
+            SelectionProperty, HoverProperty, PaintingProperty, ShowCollisionProperty, CollisionModeProperty, ShowReliefProperty);
         FocusableProperty.OverrideDefaultValue<MapCanvas>(true);
     }
 
@@ -368,6 +378,7 @@ public sealed class MapCanvas : Control
             }
         }
 
+        if (ShowRelief && Relief is { } relief) DrawRelief(context, doc, relief, dest, tw, th, x0, y0, x1, y1);
         if (Painter is { PaintPreview.Count: > 0 } painter) DrawPaintPreview(context, doc, painter, tw, th, bounds);
         if (Collision is { } col && (ShowCollision || IsCollisionEdit) && col.Collision is { } cmap)
             DrawCollision(context, doc, col, cmap, zoom, tw, th, x0, y0, x1, y1, bounds);
@@ -527,9 +538,70 @@ public sealed class MapCanvas : Control
 
     private void OnPaintChanged() => Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
 
+    private static readonly IPen ContourPen = new Pen(new SolidColorBrush(Color.FromArgb(0xB0, 0x10, 0x10, 0x10)), 1);
+
     /// <summary>
-    /// The game's walls over the map: red = wall by the ground rule, pink = blocked by hand, green = freed by hand
-    /// (a wall by the rule that is walkable), orange = boxes in pixels (selected in lime, the one being dragged dashed).
+    /// Relief view: each level tinted over the map (low green → high rock/snow) and a dark line where two levels meet
+    /// (the contour where the map rules draw slopes and cliffs).
+    /// </summary>
+    private void DrawRelief(DrawingContext context, MapDocument doc, IReliefView relief, Rect dest, double tw, double th,
+        int x0, int y0, int x1, int y1)
+    {
+        if (_reliefBuilt != relief.ReliefVersion || _reliefBitmap is null
+            || _reliefBitmap.PixelSize.Width != doc.Width || _reliefBitmap.PixelSize.Height != doc.Height)
+        {
+            _reliefBuilt = relief.ReliefVersion;
+            var colors = relief.ReliefColors();
+            _reliefBitmap?.Dispose();
+            _reliefBitmap = null;
+            if (colors is null || colors.Length != doc.Width * doc.Height) return;
+            var bmp = new WriteableBitmap(new PixelSize(doc.Width, doc.Height), new Vector(96, 96),
+                Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+            using (var fb = bmp.Lock())
+            {
+                var row = new byte[doc.Width * 4];
+                for (var y = 0; y < doc.Height; y++)
+                {
+                    for (var x = 0; x < doc.Width; x++)
+                    {
+                        var c = colors[y * doc.Width + x];
+                        const double alpha = 0.62;
+                        var a = c.A == 0 ? 0 : (byte)(255 * alpha);
+                        row[x * 4] = (byte)(c.B * a / 255);
+                        row[x * 4 + 1] = (byte)(c.G * a / 255);
+                        row[x * 4 + 2] = (byte)(c.R * a / 255);
+                        row[x * 4 + 3] = (byte)a;
+                    }
+                    System.Runtime.InteropServices.Marshal.Copy(row, 0, fb.Address + y * fb.RowBytes, row.Length);
+                }
+            }
+            _reliefBitmap = bmp;
+        }
+        if (_reliefBitmap is null) return;
+        using (CanvasPaint.Pixelated(context))
+            context.DrawImage(_reliefBitmap, new Rect(0, 0, doc.Width, doc.Height), dest);
+        if (tw < 5) return;
+        // contours, only on screen
+        for (var y = y0; y <= y1; y++)
+            for (var x = x0; x <= x1; x++)
+            {
+                var here = relief.ReliefIndexAt(x, y);
+                if (x + 1 < doc.Width && relief.ReliefIndexAt(x + 1, y) != here)
+                {
+                    var sx = Math.Round(_offset.X + (x + 1) * tw) + 0.5;
+                    context.DrawLine(ContourPen, new Point(sx, _offset.Y + y * th), new Point(sx, _offset.Y + (y + 1) * th));
+                }
+                if (y + 1 < doc.Height && relief.ReliefIndexAt(x, y + 1) != here)
+                {
+                    var sy = Math.Round(_offset.Y + (y + 1) * th) + 0.5;
+                    context.DrawLine(ContourPen, new Point(_offset.X + x * tw, sy), new Point(_offset.X + (x + 1) * tw, sy));
+                }
+            }
+    }
+
+    /// <summary>
+    /// The game's walls over the map: red = wall (wherever it comes from: the map, the brush or the
+    /// assistant — the game sees one collision), orange = boxes in pixels (selected in lime, the one being dragged dashed).
     /// </summary>
     private void DrawCollision(DrawingContext context, MapDocument doc, ICollisionEditor editor, CollisionMap cmap,
         double zoom, double tw, double th, int x0, int y0, int x1, int y1, Rect bounds)
@@ -540,7 +612,6 @@ public sealed class MapCanvas : Control
         // what the game gets per cell: 0 free, 1 full wall, 2-5 diagonal half block (◣ ◢ ◤ ◥)
         int Shape(int x, int y) => cmap.ShapeOf(doc, x, y);
         bool Full(int x, int y) => Shape(x, y) == 1;
-        bool Added(int x, int y) => cmap.Add.Contains((x, y));
         // editing: the map darkens so the walls stand out; just showing: a lighter tint over the map
         var solidFill = IsCollisionEdit ? CanvasPaint.SolidFillStrong : CanvasPaint.SolidFill;
         if (IsCollisionEdit)
@@ -554,10 +625,9 @@ public sealed class MapCanvas : Control
             for (var x = x0; x <= x1; x++)
             {
                 if (!Full(x, y)) continue;
-                var added = Added(x, y);
                 var end = x;
-                while (end + 1 <= x1 && Full(end + 1, y) && Added(end + 1, y) == added) end++;
-                context.FillRectangle(added ? CanvasPaint.AddedFill : solidFill,
+                while (end + 1 <= x1 && Full(end + 1, y)) end++;
+                context.FillRectangle(solidFill,
                     new Rect(Sx(x), Sy(y), Sx(end + 1) - Sx(x), Sy(y + 1) - Sy(y)));
                 x = end;
             }
@@ -611,15 +681,6 @@ public sealed class MapCanvas : Control
                     context.DrawLine(pen, new Point(Sx(x), Sy(y)), new Point(Sx(x), Sy(end + 1)));
                     y = end;
                 }
-        }
-
-        // cells freed by hand (walls of the map that the game will let through)
-        foreach (var (fx, fy) in cmap.Remove)
-        {
-            if (fx < x0 || fx > x1 || fy < y0 || fy > y1) continue;
-            var r = new Rect(Sx(fx), Sy(fy), Sx(fx + 1) - Sx(fx), Sy(fy + 1) - Sy(fy));
-            context.FillRectangle(CanvasPaint.FreedFill, r);
-            if (tw >= 6) context.DrawRectangle(null, CanvasPaint.FreedPen, r.Deflate(1));
         }
 
         Rect BoxRect(CollisionBox b) => new(Math.Round(_offset.X + b.X * zoom), Math.Round(_offset.Y + b.Y * zoom),
@@ -969,6 +1030,24 @@ public sealed class MapCanvas : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        // tool keys of the map section: V selects, and from Selecionar the brush keys pick a tool directly
+        if (Painter is ProjectViewModel tools && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift)) == 0)
+        {
+            MapTool? pick = e.Key == Key.V ? MapTool.Select
+                : !tools.IsSelectTool ? null
+                : tools.IsCollisionView ? e.Key switch
+                {
+                    Key.B => MapTool.Collision, Key.L => MapTool.CollisionFree, Key.D => MapTool.CollisionSlope, Key.C => MapTool.CollisionBox, _ => null,
+                }
+                : !tools.IsNormalView ? null
+                : e.Key switch
+                {
+                    Key.B => MapTool.Brush, Key.R => MapTool.Rect, Key.F => MapTool.Fill, Key.E => MapTool.Eraser,
+                    Key.I => MapTool.Picker, _ => null,
+                };
+            if (pick is { } t) { tools.MapTool = t; e.Handled = true; return; }
+            if (e.Key == Key.Escape && IsPaintMode) { tools.MapTool = MapTool.Select; e.Handled = true; return; }
+        }
         if (IsCollisionEdit && Collision is { } ce)
         {
             if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { ce.CollisionUndo(); e.Handled = true; return; }
@@ -979,7 +1058,7 @@ public sealed class MapCanvas : Control
             {
                 CollisionTool? tool = e.Key switch
                 {
-                    Key.B => CollisionTool.Block, Key.L => CollisionTool.Free, Key.R => CollisionTool.Reset, Key.C => CollisionTool.Box, _ => null,
+                    Key.B => CollisionTool.Block, Key.L => CollisionTool.Free, Key.D => CollisionTool.Slope, Key.C => CollisionTool.Box, _ => null,
                 };
                 if (tool is { } t) { ce.CollisionKey(t); e.Handled = true; return; }
             }

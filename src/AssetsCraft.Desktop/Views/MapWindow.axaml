@@ -26,7 +26,7 @@
         <TextBlock x:Name="ZoomText" Classes="mono faint" FontSize="12" VerticalAlignment="Center" />
       </StackPanel>
     </DockPanel>
-    <views:MapPaintBar DockPanel.Dock="Bottom" Margin="0,10,0,0" />
+    <views:MapToolsBar DockPanel.Dock="Top" Margin="0,0,0,10" />
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasMapSelection}">
         <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding MapSelectionText}" />
@@ -48,7 +48,9 @@
       <views:MapCanvas x:Name="Canvas" Document="{Binding Map}" HiddenLayers="{Binding HiddenLayers}" ShowGrid="{Binding MapShowGrid}"
                        Backdrop="{Binding Backdrop.Id}"
                        Selection="{Binding MapSelection}" Hover="{Binding MapHover}"
-                       Painter="{Binding}" />
+                       Painter="{Binding}" Painting="{Binding IsPainting}"
+                       Collision="{Binding}" ShowCollision="{Binding ShowCollision}" CollisionMode="{Binding IsCollisionMode}"
+                       Relief="{Binding}" ShowRelief="{Binding ShowRelief}" />
     </Border>
   </DockPanel>
 </Window>

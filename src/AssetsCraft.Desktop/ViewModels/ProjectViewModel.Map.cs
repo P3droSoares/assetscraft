@@ -117,7 +117,7 @@ public sealed partial class ProjectViewModel
         {
             if (Map is not { } m || MapHover is not { } h)
                 return Map is null ? ""
-                    : IsCollisionMode ? "Colisão: esquerdo = aplicar a ferramenta · direito = o contrário (apaga caixa) · Ctrl+Z · B bloquear · L liberar · R restaurar · C caixa · Delete · Espaço/WASD = mover"
+                    : IsCollisionMode ? "Colisão: esquerdo = aplicar · direito = o contrário (apaga caixa) · Ctrl+Z · B bloquear · L liberar · C caixa · Delete · Espaço/WASD = mover"
                     : IsPainting ? "Pintar: esquerdo = pintar · direito = conta-gotas · Ctrl+Z = desfazer · B lápis · R retângulo · F balde · E borracha · Espaço/WASD = mover"
                     : "Esquerdo = selecionar · Shift+esquerdo = tirar · direito = editar o tile · Espaço+arrastar ou WASD = mover · roda = zoom";
             var parts = new List<string> { $"{h.X}, {h.Y}" };
@@ -127,9 +127,10 @@ public sealed partial class ProjectViewModel
                 if (t < 0) continue;
                 parts.Add($"{l.Name} '{m.CharAt(l, h.X, h.Y)}' #{t}{(m.TileName(t) is { Length: > 0 } n ? " " + n : "")}");
             }
+            if (ShowRelief && ReliefIndexAt(h.X, h.Y) is var level)
+                parts.Insert(1, level < 0 ? "sem relevo" : $"relevo nível {level}");
             if (Collision is { } c && (ShowCollision || IsCollisionMode))
-                parts.Insert(1, c.Add.Contains((h.X, h.Y)) ? "PAREDE (à mão)" : c.Remove.Contains((h.X, h.Y)) ? "livre (à mão)"
-                    : c.IsBaseSolid(m, h.X, h.Y) ? "PAREDE" : "livre");
+                parts.Insert(1, c.ShapeOf(m, h.X, h.Y) switch { 0 => "livre", 1 => "PAREDE", _ => "meio bloco" });
             return string.Join(" · ", parts);
         }
     }
@@ -203,6 +204,7 @@ public sealed partial class ProjectViewModel
         OnPropertyChanged(nameof(HasSelectedTile));
         OnPropertyChanged(nameof(MapHoverText));
         OnMapReloadedForCollision();
+        OnMapReloadedForTools();
         OnPropertyChanged(nameof(TileHoverText));
     }
 

@@ -41,6 +41,7 @@ public partial class MainWindow : Window
                     case "pixels": _vm?.DebugOpenAnyPixelEditor(); break;
                     case "collision": _vm?.DebugOpenMapTool("collision"); break;
                     case "mappaint": _vm?.DebugOpenMapTool("paint"); break;
+                    case "relief": _vm?.DebugOpenMapTool("relief"); break;
                     case "library-sprites":
                         if (_vm?.Library.Chips.FirstOrDefault(c => c.Kind == AssetsCraft.Core.Library.LibraryKind.Sprite) is { } chip)
                         {

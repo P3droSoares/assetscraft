@@ -126,6 +126,7 @@ public sealed partial class ProjectViewModel : IMapPainter
 
     partial void OnIsPaintingChanged(bool value)
     {
+        if (!value && (ShowsPaintOptions || MapTool == MapTool.Relief)) MapTool = MapTool.Select;
         if (value) RefreshPaintChoices();
         PaintShape = null;
         PaintChanged?.Invoke();
@@ -140,6 +141,7 @@ public sealed partial class ProjectViewModel : IMapPainter
     partial void OnSelectedBrushChanged(PaintBrushItem? value)
     {
         foreach (var b in PaintBrushes) b.IsSelected = b == value;
+        foreach (var l in ReliefLevels) l.IsSelected = MapTool == MapTool.Relief && l.Char == value?.Char;
         if (value is not null) PaintExactTile = false;
     }
 
@@ -166,7 +168,8 @@ public sealed partial class ProjectViewModel : IMapPainter
         if (Map is not { } m) return;
         var keep = PaintLayer;
         PaintLayerNames.Clear();
-        foreach (var l in m.Layers) PaintLayerNames.Add(l.Name);
+        // the generated collision layer is edited with the collision tools, not painted (it would split the collision in two)
+        foreach (var l in m.Layers.Where(l => !IsCollisionLayerName(l.Name))) PaintLayerNames.Add(l.Name);
         PaintLayer = keep is not null && PaintLayerNames.Contains(keep) ? keep
             : m.Layers.FirstOrDefault(l => l.Name is "chao" or "chão" or "ground")?.Name
               ?? m.Layers.FirstOrDefault(l => l.Visible && !l.Raw)?.Name ?? m.Layers.FirstOrDefault()?.Name;
@@ -396,6 +399,7 @@ public sealed partial class ProjectViewModel : IMapPainter
     private void CommitPreview()
     {
         RebuildPreview();
+        ReliefVersion++;
         PendingPaintCount = _pending.Count;
         if (PaintFailed && _pending.Count > 0) { PaintStatus = null; PaintFailed = false; }
         PaintChanged?.Invoke();
@@ -408,8 +412,11 @@ public sealed partial class ProjectViewModel : IMapPainter
         {
             // lower layers first, so the top layer's pending tile is the one shown
             var order = m.Layers.Select((l, i) => (l.Name, i)).ToDictionary(p => p.Name, p => p.i);
-            foreach (var ((_, x, y), cell) in _pending.OrderBy(p => order.GetValueOrDefault(p.Key.Layer)))
+            var relief = ReliefLayerName;
+            foreach (var ((layerName, x, y), cell) in _pending.OrderBy(p => order.GetValueOrDefault(p.Key.Layer)))
             {
+                // relief cells show on the relief view, not as tiles
+                if (layerName == relief) continue;
                 var t = cell.SetsTile && cell.Tile is { } exact ? exact
                     : cell.Char is { } c ? (c == ' ' ? -1 : SampleFor(c))
                     : -1;
@@ -498,4 +505,7 @@ public sealed partial class ProjectViewModel : IMapPainter
 
     private static string LastLines(string text, int n) =>
         string.Join(" ", text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(n));
+
+    private static bool IsCollisionLayerName(string name) =>
+        name.Contains("colis", StringComparison.OrdinalIgnoreCase) || name.Contains("collision", StringComparison.OrdinalIgnoreCase);
 }

@@ -6,24 +6,20 @@ namespace AssetsCraft.Desktop.ViewModels;
 /// <summary>Opening the tool tabs that work on a conversation (map painter) and going back to its asset tab.</summary>
 public sealed partial class MainWindowViewModel
 {
-    /// <summary>"Pintar": the map painter tab of that map conversation.</summary>
-    public MapPaintDocument? OpenMapPainter(ProjectViewModel map)
+    /// <summary>The map's tools live in its own section: shows the map conversation with that tool picked.</summary>
+    public void UseMapTool(ProjectViewModel map, MapTool tool)
     {
-        if (!map.IsMap) return null;
-        var key = "paint:" + map.Project.Id;
-        if (Documents.FirstOrDefault(d => d.Key == key) is MapPaintDocument open)
-        {
-            ActiveDocument = open;
-            return open;
-        }
-        return (MapPaintDocument)OpenDocument(new MapPaintDocument(map, this));
+        if (!map.IsMap) return;
+        OpenConversationTab(map);
+        map.MapTabIndex = 0;
+        map.MapTool = tool;
     }
 
     [RelayCommand]
     private void OpenMapPainterForCurrent()
     {
-        if (Conv is { IsMap: true } map) OpenMapPainter(map);
-        else if (SelectedAsset is { Kind: Core.Projects.AssetKind.Map } item) OpenMapPainter(AssetViewModelFor(item).Current);
+        if (Conv is { IsMap: true } map) UseMapTool(map, MapTool.Brush);
+        else if (SelectedAsset is { Kind: Core.Projects.AssetKind.Map } item) UseMapTool(AssetViewModelFor(item).Current, MapTool.Brush);
     }
 
     /// <summary>Tool tabs asked from inside a conversation (buttons in the asset tab, cell menu…).</summary>
@@ -31,8 +27,9 @@ public sealed partial class MainWindowViewModel
     {
         switch (tool)
         {
-            case "paint": OpenMapPainter(conv); conv.IsCollisionMode = false; break;
-            case "collision": OpenMapPainter(conv); conv.IsCollisionMode = true; break;
+            case "paint": UseMapTool(conv, MapTool.Brush); break;
+            case "collision": UseMapTool(conv, MapTool.Collision); break;
+            case "relief": UseMapTool(conv, MapTool.Relief); break;
             case "pixels": OpenPixelEditor(conv); break;
             case "dev": OpenDevTools(); break;
         }
@@ -82,7 +79,7 @@ public sealed partial class MainWindowViewModel
         var conv = AssetViewModelFor(item).Current;
         switch (item.Kind)
         {
-            case Core.Projects.AssetKind.Map: OpenMapPainter(conv); break;
+            case Core.Projects.AssetKind.Map: UseMapTool(conv, MapTool.Brush); break;
             case Core.Projects.AssetKind.Dev: OpenDevTools(); break;
             default: OpenPixelEditor(conv); break;
         }
