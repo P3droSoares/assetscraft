@@ -6,7 +6,7 @@ using AssetsCraft.Core.Sessions;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-/// <summary>One option of "Novo asset" (Sprite, Tiles; SFX/Música/Cutscene "em breve").</summary>
+/// <summary>One option of "Novo asset" (Sprite, Mapa; SFX/Música/Cutscene "em breve"). Old tilesets still open, but new ones are maps.</summary>
 public sealed record NewAssetChoice(AssetKindInfo Info)
 {
     public AssetKind Kind => Info.Kind;
@@ -14,6 +14,7 @@ public sealed record NewAssetChoice(AssetKindInfo Info)
     public string Hint => Info.Kind switch
     {
         AssetKind.Sprite => "Desenha a pose parada; depois você anima no mesmo lugar.",
+        AssetKind.Map => "Tiles e mapa juntos, em tamanho real, no formato do jogo.",
         AssetKind.Tile => "Tiles estáticos que encaixam entre si.",
         _ => "Em breve",
     };
@@ -44,10 +45,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _options = options;
         Usage = new UsageViewModel(sessions.Usage);
 
-        foreach (var k in AssetKinds.All.Where(k => k.Kind != AssetKind.Animation)) NewChoices.Add(new NewAssetChoice(k));
+        foreach (var k in AssetKinds.All.Where(k => k.Kind is not (AssetKind.Animation or AssetKind.Tile or AssetKind.Dev))) NewChoices.Add(new NewAssetChoice(k));
         BuildAssets(store.All());
         RefreshGames();
         ActiveGame = games.Active;
+        HookLayout();
+        HookDocuments();
     }
 
     public ObservableCollection<AssetItem> Assets { get; } = [];
@@ -90,7 +93,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGamePalette));
         foreach (var vm in _cache.Values) vm.RefreshPalette();
     }
-    public bool ShowWelcome => HasGame && Assets.Count == 0;
+    public bool ShowWelcome => HasGame && HasNoDocuments && !IsDevSection;
 
     /// <summary>Set by the view: shows a confirmation dialog and returns the user's choice.</summary>
     public Func<string, string, string, Task<bool>>? Confirm { get; set; }
@@ -140,12 +143,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var keep = SelectedAsset;
         var gameId = ActiveGame?.Id;
         Assets.Clear();
-        foreach (var a in _allAssets.Where(a => gameId is not null && a.Project.GameId == gameId).OrderByDescending(a => a.UpdatedAt))
+        foreach (var a in _allAssets.Where(a => gameId is not null && a.Project.GameId == gameId && InSection(a) && MatchesFilter(a)).OrderByDescending(a => a.UpdatedAt))
             Assets.Add(a);
         SelectedAsset = keep is not null && Assets.Contains(keep) ? keep : Assets.FirstOrDefault();
         OnPropertyChanged(nameof(HasAssets));
         OnPropertyChanged(nameof(ShowWelcome));
+        OnPropertyChanged(nameof(ShowDevWelcome));
         UpdateTotal();
+        _library?.OnConversationsChanged();   // the library lists the conversations under their game items
     }
 
     private void UpdateTotal()
@@ -156,18 +161,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectedAssetChanged(AssetItem? value)
     {
-        if (value is null)
+        RememberSelection(value);
+        // picking an asset in the Explorador opens (or activates) its tab; the tab strip drives the rest
+        if (value is null || _syncingSelection) return;
+        if (value.Kind == AssetKind.Dev) OpenDevConversation(value);
+        else OpenAsset(value);
+    }
+
+    /// <summary>The asset's flow view model, created once and kept while the app runs.</summary>
+    public AssetViewModel AssetViewModelFor(AssetItem item)
+    {
+        if (!_assetCache.TryGetValue(item, out var vm))
         {
-            Current = null;
-            return;
-        }
-        if (!_assetCache.TryGetValue(value, out var vm))
-        {
-            vm = new AssetViewModel(value, this);
-            _assetCache[value] = vm;
+            vm = new AssetViewModel(item, this);
+            _assetCache[item] = vm;
         }
         else vm.RefreshSteps();
-        Current = vm;
+        return vm;
     }
 
     /// <summary>Conversation view model, created once per conversation and kept while the app runs.</summary>
@@ -191,6 +201,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     partial void OnActiveGameChanged(GameProject? value)
     {
+        CloseGameDocuments();
         if (value is not null)
         {
             _games.SetActive(value);
@@ -202,6 +213,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
         }
         RefreshAssets();
+        ResetRunnerView();
+        ResetIntegrationView();
+        StopGameCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -259,6 +273,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         asset.Root.NotifyRenamed();
         if (_cache.TryGetValue(asset.Project.Id, out var vm)) vm.NotifyRenamed();
         if (_assetCache.TryGetValue(asset, out var avm)) avm.NotifyRenamed();
+        foreach (var d in Documents.OfType<AssetDocument>().Where(d => d.Item == asset)) d.Rename();
     }
 
     public void CancelRename(AssetItem asset) => asset.IsRenaming = false;
@@ -303,6 +318,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             SelectedAsset = asset;
             FocusComposerRequested?.Invoke();
             InstallInBackground(project);
+            // a new sprite also opens the pixel editor (blank canvas): draw it by hand or describe it in the chat tab
+            if (choice.Kind == AssetKind.Sprite && _cache.TryGetValue(project.Id, out var conv)) OpenPixelEditor(conv);
         }
         catch (Exception ex)
         {
@@ -365,6 +382,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var index = Assets.IndexOf(asset);
             if (SelectedAsset == asset)
                 SelectedAsset = Assets.Where(a => a != asset).ElementAtOrDefault(Math.Max(0, index - 1));
+            foreach (var d in Documents.OfType<DevToolsDocument>().Where(d => d.ActiveConversation == asset)) d.ActiveConversation = null;
+            foreach (var d in Documents.OfType<AssetDocument>().Where(d => d.Item == asset).ToList()) RemoveDocument(d);
+            foreach (var d in Documents.Where(d => d.Conversation is { } c && asset.Conversations.Any(x => x.Project.Id == c.Project.Id)).ToList())
+                RemoveDocument(d);
             _assetCache.Remove(asset);
             _allAssets.Remove(asset);
             RefreshAssets();

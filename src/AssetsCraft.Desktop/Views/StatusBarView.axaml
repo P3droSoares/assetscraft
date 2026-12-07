@@ -1,0 +1,133 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.StatusBarView"
+             x:DataType="vm:StatusBarViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.sb">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource Mist}" />
+    </Style>
+    <Style Selector="Button.sb:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Graphite}" />
+    </Style>
+    <Style Selector="TextBlock.sbt">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Fog}" />
+      <Setter Property="Margin" Value="8,0" />
+    </Style>
+    <Style Selector="TextBlock.sbt.err">
+      <Setter Property="Foreground" Value="{DynamicResource CoralRed}" />
+    </Style>
+    <Style Selector="TextBlock.sbt.hot">
+      <Setter Property="Foreground" Value="{DynamicResource AcidLime}" />
+    </Style>
+    <Style Selector="Border.sbsep">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="2,5" />
+      <Setter Property="Background" Value="{DynamicResource Graphite}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Height="24" Background="{DynamicResource Obsidian}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,1,0,0">
+    <DockPanel>
+      <!-- right: active tab, usage, version -->
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <TextBlock Classes="sbt" Text="{Binding DocumentText}" MaxWidth="320" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="Aba ativa" />
+        <Border Classes="sbsep" />
+        <TextBlock Classes="sbt" Text="{Binding Version}" />
+
+        <!-- Claude usage limits: one small meter per limit (session, week…) -->
+        <Border Classes="sbsep" IsVisible="{Binding Usage.HasRows}" />
+        <ItemsControl ItemsSource="{Binding Usage.Rows}" VerticalAlignment="Stretch">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:UsageRow">
+              <StackPanel Orientation="Horizontal" Spacing="5" Margin="8,0" Background="Transparent"
+                          ToolTip.Tip="{Binding ResetText, StringFormat='Uso do Claude · {0}'}">
+                <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource Fog}" VerticalAlignment="Center" />
+                <ProgressBar Classes="usage" Classes.hot="{Binding IsHigh}" Minimum="0" Maximum="100" Value="{Binding Percent}"
+                             Width="44" MinWidth="0" VerticalAlignment="Center" />
+                <TextBlock Classes="sbt" Margin="0" Text="{Binding PercentText}" Classes.hot="{Binding IsHigh}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="sb" Padding="5,0" Command="{Binding Usage.RefreshCommand}" ToolTip.Tip="Atualizar uso do Claude (não consome uso)">
+          <Panel>
+            <TextBlock Text="↻" FontSize="12" Foreground="{DynamicResource Fog}" IsVisible="{Binding !Usage.IsRefreshing}" />
+            <Arc Classes="spinner" Width="10" Height="10" IsVisible="{Binding Usage.IsRefreshing}" />
+          </Panel>
+        </Button>
+
+        <!-- git, like Visual Studio 2026: ↑N ↓M · ✎ N · ⎇ branch ▾ · repo -->
+        <Border Classes="sbsep" IsVisible="{Binding IsRepo}" />
+        <Button Classes="sb" IsVisible="{Binding IsRepo}" Command="{Binding PushOrPullCommand}" ToolTip.Tip="{Binding AheadBehindTip}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Arc Classes="spinner" Width="10" Height="10" IsVisible="{Binding IsGitBusy}" />
+            <TextBlock Text="{Binding AheadBehindText}" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="sb" IsVisible="{Binding IsRepo}" Command="{Binding ShowChangesCommand}" ToolTip.Tip="{Binding ChangesTip}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.3" VerticalAlignment="Center"
+                  Data="M11,1 l4,4 l-9,9 h-4 v-4 z" />
+            <TextBlock Text="{Binding ChangesText}" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="BranchButton" Classes="sb" IsVisible="{Binding IsRepo}" ToolTip.Tip="Branch atual · trocar, novo, gerenciar, confirmar">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Path Width="10" Height="12" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.3" VerticalAlignment="Center"
+                  Data="M3,1 v12 M3,3.5 a2,2 0 1 0 0.01,0 M11,4 a2,2 0 1 0 0.01,0 M11,6 c0,3 -8,2 -8,6" />
+            <TextBlock Text="{Binding Branch}" FontSize="11" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+            <Path Width="7" Height="4" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.2" VerticalAlignment="Center"
+                  Data="M1,4 l3,-3 l3,3" />
+          </StackPanel>
+          <Button.Flyout>
+            <MenuFlyout Placement="TopEdgeAlignedRight" />
+          </Button.Flyout>
+        </Button>
+        <Button Classes="sb" IsVisible="{Binding IsRepo}" Command="{Binding ManageBranchesCommand}"
+                ToolTip.Tip="Repositório do jogo · clique para abrir o Repositório Git">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Path Width="11" Height="11" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.2" VerticalAlignment="Center"
+                  Data="M2,2 h9 l3,3 v9 h-12 z M5,2 v4 h5 v-4" />
+            <TextBlock Text="{Binding RepoName}" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Classes="sbt" Text="{Binding GitMessage}" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding GitMessage}"
+                   Classes.err="{Binding GitMessageIsError}"
+                   IsVisible="{Binding GitMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <Border Classes="sbsep" IsVisible="{Binding GitMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <!-- game -->
+        <StackPanel Orientation="Horizontal" Spacing="0" IsVisible="{Binding HasGameText}">
+          <Ellipse Width="7" Height="7" Margin="8,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource PulseGreen}" IsVisible="{Binding IsGameRunning}" />
+          <Arc Classes="spinner" Width="10" Height="10" Margin="8,0,0,0" IsVisible="{Binding IsGameBuilding}" />
+          <TextBlock Classes="sbt" Text="{Binding GameText}" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Border Classes="sbsep" IsVisible="{Binding HasGameText}" />
+
+        <!-- Claude -->
+        <Arc Classes="spinner" Width="10" Height="10" Margin="8,0,0,0" IsVisible="{Binding IsClaudeBusy}" />
+        <TextBlock Classes="sbt" Text="{Binding ClaudeText}" />
+      </StackPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

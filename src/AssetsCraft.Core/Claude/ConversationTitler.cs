@@ -27,7 +27,7 @@ public static partial class ConversationTitler
         while (words.Count > 0 && Filler.Contains(words[0])) words.RemoveAt(0);
         var title = string.Join(' ', words.Take(6));
         if (title.Length == 0 && attachments.Count > 0)
-            title = "Referências: " + Path.GetFileNameWithoutExtension(attachments[0]);
+            title = "Referências: " + Path.GetFileNameWithoutExtension(attachments[0].TrimEnd('/'));
         if (title.Length == 0) return DefaultName;
         return Clean(char.ToUpper(title[0]) + title[1..]);
     }
@@ -39,7 +39,7 @@ public static partial class ConversationTitler
         try
         {
             Directory.CreateDirectory(workDir);
-            var files = attachments.Count > 0 ? $" Arquivos de referência anexados: {string.Join(", ", attachments.Select(Path.GetFileName))}." : "";
+            var files = attachments.Count > 0 ? $" Arquivos de referência anexados: {string.Join(", ", attachments.Select(a => Path.GetFileName(a.TrimEnd('/'))))}." : "";
             var prompt =
                 "Crie um título curto (no máximo 5 palavras, em português, sem aspas, sem emoji e sem ponto final) " +
                 "para uma conversa de criação de sprites cujo primeiro pedido é:\n\"\"\"\n" +

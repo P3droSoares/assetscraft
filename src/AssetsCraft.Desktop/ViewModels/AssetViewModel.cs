@@ -16,6 +16,14 @@ public interface IAssetFlow
     void OnFilesChanged();
     /// <summary>Shows another conversation of this asset (from a milestone link in the chat).</summary>
     void Open(string conversationId);
+    /// <summary>Right click on a map cell: a new tile studio conversation for that tile.</summary>
+    Task OpenTileStudioAsync(ProjectViewModel map, TileEditTarget target, Action<string> writeImages);
+    /// <summary>Tile studio: puts that version of the tile back into its map (new map version).</summary>
+    Task<(bool Ok, string Message)> ApplyTileEditAsync(ProjectViewModel studio, string versionPath);
+    /// <summary>Opens a tool tab for that conversation: "paint" (map painter), "pixels" (pixel editor), "dev" (development tools).</summary>
+    void OpenTool(ProjectViewModel conv, string tool);
+    /// <summary>Game sprite (from the library): a Desenvolvimento conversation puts that version into the game's art code.</summary>
+    Task<(bool Ok, string Message)> SendGameSpriteAsync(ProjectViewModel sprite, string versionPath);
 }
 
 /// <summary>
@@ -124,6 +132,17 @@ public sealed partial class AssetViewModel : ObservableObject, IAssetFlow
             : Asset.Animations.FirstOrDefault(a => a.Project.Id == conversationId);
         if (item is not null) Show(item);
     }
+
+    public void OpenTool(ProjectViewModel conv, string tool) => _owner.OpenTool(conv, tool);
+
+    public Task OpenTileStudioAsync(ProjectViewModel map, TileEditTarget target, Action<string> writeImages) =>
+        _owner.CreateTileStudioAsync(map, target, writeImages);
+
+    public Task<(bool Ok, string Message)> ApplyTileEditAsync(ProjectViewModel studio, string versionPath) =>
+        _owner.ApplyTileEditAsync(studio, versionPath);
+
+    public Task<(bool Ok, string Message)> SendGameSpriteAsync(ProjectViewModel sprite, string versionPath) =>
+        _owner.SendGameSpriteAsync(sprite, versionPath);
 
     public Task<bool> ConfirmAsync(string title, string body, string confirm) =>
         _owner.Confirm?.Invoke(title, body, confirm) ?? Task.FromResult(false);

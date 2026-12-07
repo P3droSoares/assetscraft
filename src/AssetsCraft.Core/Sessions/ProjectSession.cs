@@ -35,10 +35,15 @@ public sealed class ProjectSession : IAsyncDisposable
         // what this conversation may produce (static sprite, tiles, animation of a base sprite…)
         var kind = AssetKinds.Get(project.Kind);
         // new sprites and tiles follow the style of the PNGs already in the linked game (animations keep their base)
-        var instructions = (project.Kind is AssetKind.Sprite or AssetKind.Tile
-            ? kind.Instructions + "\n\n" + GameStyleSample.Instructions
-            : kind.Instructions) + "\n\n" + GamePalette.Instructions;
-        _claude = new ClaudeCodeSession(options.WithAppendedPrompt(instructions), project.Path, project.SessionId);
+        var instructions = project.Kind == AssetKind.Dev ? kind.Instructions
+            : (project.Kind is AssetKind.Sprite or AssetKind.Tile or AssetKind.Map
+                ? kind.Instructions + "\n\n" + GameStyleSample.Instructions
+                : kind.Instructions) + "\n\n" + GamePalette.Instructions;
+        if (project.TileEdit is { } te) instructions += "\n\n" + TileEditBrief(te);
+        if (project.GameSprite is { } gs) instructions += "\n\n" + GameSpriteBrief(gs);
+        _claude = project.Kind == AssetKind.Dev
+            ? new ClaudeCodeSession(DevOptions(options, instructions, project), WorkDir, project.SessionId)
+            : new ClaudeCodeSession(options.WithAppendedPrompt(instructions), project.Path, project.SessionId);
         if (project.Model is not null) _claude.Model = project.Model;
         _claude.EventReceived += OnClaudeEvent;
 
@@ -61,6 +66,28 @@ public sealed class ProjectSession : IAsyncDisposable
             });
         }
 
+        if (_messages.Count == 0 && project.GameSprite is { } sprite)
+        {
+            _messages.Add(new ChatMessage
+            {
+                Role = ChatRole.System,
+                Text = $"Sprite do jogo · {sprite.Region} ({sprite.W}×{sprite.H}) do atlas {sprite.Atlas}. A v1 é o sprite como está hoje. " +
+                       "Edite os pixels no editor ao lado ou descreva a mudança aqui. Quando gostar de uma versão, use “Enviar ao jogo”: " +
+                       "uma conversa de desenvolvimento leva o desenho para o código de arte do jogo e gera o atlas de novo.",
+            });
+        }
+
+        if (_messages.Count == 0 && project.TileEdit is { } edit)
+        {
+            _messages.Add(new ChatMessage
+            {
+                Role = ChatRole.System,
+                Text = $"Estúdio de tile · {edit.TileName ?? $"tile {edit.Tile}"} ({edit.TileWidth}×{edit.TileHeight}) da camada " +
+                       $"{edit.Layer}, {edit.ScopeText}. A v1 é o tile como está hoje. Descreva o que mudar (ex.: “borda de grama mais arredondada”). " +
+                       "Quando gostar de uma versão, use “Aplicar no mapa”.",
+            });
+        }
+
         // Shared runtime already installed: linking is instant, no install needed
         // (also migrates conversations linked to an older runtime or with a private node_modules).
         if (!runtime.IsLinkedInto(project.Path) && runtime.IsReady && Directory.Exists(project.Path))
@@ -71,6 +98,42 @@ public sealed class ProjectSession : IAsyncDisposable
 
     public SpriteProject Project { get; }
     public bool IsBusy => _claude.IsBusy;
+    public bool IsDev => Project.Kind == AssetKind.Dev;
+
+    /// <summary>Where Claude works: the game repository for Desenvolvimento, the workspace for assets.</summary>
+    public string WorkDir => IsDev && Project.WorkDir is { } w && Directory.Exists(w) ? w : Project.Path;
+
+    /// <summary>
+    /// Desenvolvimento runs in the game repository with a programmer's tools: code edits, dotnet, read-only git, search.
+    /// Asset rules (node tools, no edits in tools/) don't apply there. The workspace is added for the attachments.
+    /// </summary>
+    private static ClaudeCodeOptions DevOptions(ClaudeCodeOptions baseOptions, string instructions, SpriteProject project)
+    {
+        var o = baseOptions.WithAppendedPrompt(instructions);
+        o.AllowedTools =
+        [
+            "Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "TodoWrite", "WebSearch", "WebFetch",
+            "Bash(dotnet build:*)", "Bash(dotnet test:*)", "Bash(dotnet restore:*)", "Bash(dotnet format:*)", "Bash(dotnet --version)",
+            "Bash(dotnet --info)", "Bash(dotnet mgcb:*)", "Bash(dotnet tool list:*)", "Bash(dotnet new:*)",
+            "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git branch:*)",
+            "Bash(ls:*)", "Bash(find:*)", "Bash(grep:*)", "Bash(rg:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)",
+            "Bash(wc:*)", "Bash(file:*)", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(mv:*)", "Bash(pwd)", "Bash(tree:*)",
+        ];
+        o.DisallowedTools =
+        [
+            "Bash(dotnet run:*)", "Bash(git push:*)", "Bash(git commit:*)", "Bash(git reset:*)", "Bash(git checkout:*)",
+            "Bash(git stash:*)", "Bash(git clean:*)", "Bash(rm -rf:*)",
+        ];
+        o.ExtraArgs = [.. o.ExtraArgs, "--add-dir", project.Path];
+        // builds inside Claude find the same dotnet the app uses
+        if (GameRunner.FindDotnet() is { } dotnet)
+        {
+            var dir = Path.GetDirectoryName(dotnet)!;
+            o.Environment["DOTNET_ROOT"] = dir;
+            o.Environment["PATH"] = dir + Path.PathSeparator + System.Environment.GetEnvironmentVariable("PATH");
+        }
+        return o;
+    }
 
     /// <summary>Shared dependencies installed and up to date, and this conversation linked to them.</summary>
     public bool DependenciesReady =>
@@ -140,12 +203,18 @@ public sealed class ProjectSession : IAsyncDisposable
         try { GamePalette.SyncInto(Project.Path, Palette); } catch { /* next send retries */ }
     }
 
-    /// <summary>Refreshes references/game-style/ from the linked game (sprites and tiles only).</summary>
+    /// <summary>Refreshes references/game-style/ from the linked game (sprites, tiles and maps).</summary>
     public int SyncGameStyle(GameProject? game)
     {
-        if (Project.Kind is not (AssetKind.Sprite or AssetKind.Tile)) return 0;
+        if (Project.Kind is not (AssetKind.Sprite or AssetKind.Tile or AssetKind.Map)) return 0;
+        if (Project.Kind == AssetKind.Map) GameMapsCount = GameMapsSample.Sync(Project, game);
         return GameStyleCount = GameStyleSample.Sync(Project, game);
     }
+
+    /// <summary>Map files of the linked game copied as format reference (map conversations only).</summary>
+    public int GameMapsCount { get; private set; }
+
+    public bool IsMap => Project.Kind == AssetKind.Map;
 
     public async Task SendAsync(string text, IReadOnlyList<string> attachmentPaths, IReadOnlySet<string>? materials = null)
     {
@@ -165,6 +234,19 @@ public sealed class ProjectSession : IAsyncDisposable
             foreach (var src in attachmentPaths.Where(File.Exists))
             {
                 var material = materials?.Contains(src) == true;
+                if (ReferenceArchive.IsArchive(src))
+                {
+                    // zipped folder: the app extracts it (safely) and Claude gets the folder plus an index
+                    var zip = await Task.Run(() => ReferenceArchive.Extract(src, material ? Project.AssetsDir : Project.ReferencesDir));
+                    var folder = Path.GetRelativePath(Project.Path, zip.Folder).Replace('\\', '/') + "/";
+                    attached.Add(folder);
+                    notes.AppendLine($"- `{Shown(folder)}` (pasta zipada \"{Path.GetFileName(src)}\", já descompactada: {zip.Files} arquivos, " +
+                                     $"{zip.Bytes / 1048576.0:0.#} MB{(zip.Skipped > 0 ? $", {zip.Skipped} ignorados por segurança" : "")}; " +
+                                     $"{(material ? "MATERIAL, use de verdade no sprite" : "referência")}) — explore com Glob/ls e Read; " +
+                                     "imagens com Read (pixel art: `node tools/sprite.mjs inspect ARQ`), vídeos com ffmpeg, textos e PDFs com Read.");
+                    notes.Append(zip.Index);
+                    continue;
+                }
                 var rel = await CopyIntoAsync(src, material ? Project.AssetsDir : Project.ReferencesDir);
                 attached.Add(rel);
                 var full = Path.Combine(Project.Path, rel);
@@ -175,7 +257,7 @@ public sealed class ProjectSession : IAsyncDisposable
                 if (kind == "imagem" && size <= MaxInlineImageBytes && ImageMediaType(full) is { } mt)
                 {
                     images.Add(new ImageInput(mt, await File.ReadAllBytesAsync(full)));
-                    notes.AppendLine($"- `{rel}` (imagem, {tag}, anexada acima)");
+                    notes.AppendLine($"- `{Shown(rel)}` (imagem, {tag}, anexada acima)");
                 }
                 else
                 {
@@ -187,7 +269,7 @@ public sealed class ProjectSession : IAsyncDisposable
                         "imagem" => "leia com a ferramenta Read; para pixel art use `node tools/sprite.mjs inspect ARQ` para ver a paleta e a grade de pixels",
                         _ => "abra com a ferramenta Read se for texto",
                     };
-                    notes.AppendLine($"- `{rel}` ({kind}, {tag}) — {how}");
+                    notes.AppendLine($"- `{Shown(rel)}` ({kind}, {tag}) — {how}");
                 }
             }
         }
@@ -198,7 +280,7 @@ public sealed class ProjectSession : IAsyncDisposable
         }
 
         var isFirstRequest = !Messages.Any(m => m.Role == ChatRole.User);
-        if (isFirstRequest && Project.Kind != AssetKind.Animation) AddMilestone(Milestones.Describe, "Descrever");
+        if (isFirstRequest && Project.Kind is not (AssetKind.Animation or AssetKind.Dev)) AddMilestone(Milestones.Describe, "Descrever");
         AddMessage(new ChatMessage
         {
             Role = ChatRole.User,
@@ -208,7 +290,10 @@ public sealed class ProjectSession : IAsyncDisposable
         if (isFirstRequest && Project.AutoName) _ = AutoTitleAsync(text, attached);
 
         var prompt = text;
-        if (attached.Count > 0)
+        if (attached.Count > 0 && IsDev)
+            prompt = (text.Length > 0 ? text : "Veja os anexos.") +
+                     "\n\n---\nAnexos (fora do repositório do jogo; leia pelo caminho absoluto, não copie para o jogo sem eu pedir):\n" + notes;
+        else if (attached.Count > 0)
         {
             prompt = (text.Length > 0 ? text : "Use as referências anexadas para criar o sprite.") +
                      "\n\n---\nAnexos (copiados para o projeto):\n" + notes +
@@ -217,7 +302,10 @@ public sealed class ProjectSession : IAsyncDisposable
                      "de verdade no sprite, copie-o para assets/.";
         }
 
-        if (Palette is { } pal)
+        if (TakeClaudeNotes() is { Length: > 0 } appNotes)
+            prompt += "\n\n---\nMudanças feitas pelo app desde a última mensagem (já estão nos arquivos):\n" + appNotes;
+
+        if (!IsDev && Palette is { } pal)
             prompt += $"\n\n---\nPaleta do jogo ativa: \"{pal.Name}\", {pal.Colors.Count} cores ({GamePalette.WorkspaceFile}). " +
                       "Use somente essas cores (\"palette\": \"game\").";
         if (isFirstRequest && GameStyleCount > 0)
@@ -234,6 +322,10 @@ public sealed class ProjectSession : IAsyncDisposable
         }
         NotifyChanged();
     }
+
+    /// <summary>Path of an attachment as Claude sees it: Desenvolvimento works in the game repo, so absolute.</summary>
+    private string Shown(string relative) =>
+        IsDev ? Path.Combine(Project.Path, relative).Replace('\\', '/') : relative;
 
     /// <summary>Instant local title, then a better one from Claude (unless the user renames meanwhile).</summary>
     private async Task AutoTitleAsync(string request, IReadOnlyList<string> attachments)
@@ -271,6 +363,7 @@ public sealed class ProjectSession : IAsyncDisposable
         ".mp4" or ".mov" or ".webm" or ".mkv" or ".avi" or ".m4v" => "vídeo",
         ".mp3" or ".wav" or ".m4a" or ".aac" or ".ogg" or ".flac" => "áudio",
         ".pdf" => "pdf",
+        ".zip" => "pasta zipada",
         ".txt" or ".md" or ".srt" or ".vtt" or ".json" or ".csv" => "texto",
         _ => "arquivo",
     };
@@ -399,6 +492,49 @@ public sealed class ProjectSession : IAsyncDisposable
         foreach (var m in _messages.Where(m => m.IsStreaming)) m.IsStreaming = false;
     }
 
+    /// <summary>
+    /// Something the app changed in this conversation's files on its own (hand painting, a tile from the studio): a line in
+    /// the history, and a note Claude gets with the next request so it doesn't undo it.
+    /// </summary>
+    public void AddAppChange(string visible, string forClaude)
+    {
+        AddMessage(new ChatMessage { Role = ChatRole.System, Text = visible });
+        try
+        {
+            var file = Path.Combine(Project.Path, ".assetscraft", "claude-notes.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.AppendAllText(file, "- " + forClaude.Trim() + "\n");
+        }
+        catch (IOException) { /* the history line is enough */ }
+    }
+
+    private string? TakeClaudeNotes()
+    {
+        var file = Path.Combine(Project.Path, ".assetscraft", "claude-notes.txt");
+        try
+        {
+            if (!File.Exists(file)) return null;
+            var text = File.ReadAllText(file);
+            File.Delete(file);
+            return text.Trim();
+        }
+        catch (IOException) { return null; }
+    }
+
+    private static string GameSpriteBrief(GameSpriteTarget s) =>
+        $"ESTE SPRITE É DO JOGO: a região \"{s.Region}\" ({s.W}×{s.H} px) do atlas {s.Atlas}. assets/sprite-original.png é o " +
+        "sprite como está hoje, no tamanho exato; o app já criou o sprite.json dele e renderizou como v1. Edite esse arquivo-fonte " +
+        $"aplicando só o que o usuário pedir, mantendo o tamanho {s.W}×{s.H}, 1 quadro, export scale 1 e padding 0, e a paleta do jogo. " +
+        "Não anime e não mude o enquadramento (o jogo recorta a região por coordenadas). Você não mexe no jogo: o usuário " +
+        "leva a versão com “Enviar ao jogo”.";
+
+    private static string TileEditBrief(TileEditTarget e) =>
+        $"ESTE TILE: {e.TileName ?? $"tile {e.Tile}"} (índice {e.Tile} do tileset), {e.TileWidth}×{e.TileHeight} px, camada \"{e.Layer}\"" +
+        (e.Char is { Length: > 0 } c ? $", caractere '{c}'" : "") + ". " +
+        (e.AllCells
+            ? $"Vale para TODAS as {e.Uses} células que usam este tile: o desenho precisa encaixar em todos esses lugares (veja o contexto)."
+            : $"Vale só para a célula {e.X},{e.Y} do mapa: os vizinhos continuam como estão, então as bordas precisam encaixar neles.");
+
     /// <summary>Records a step of the asset flow (Descrever, Refinar, Animar, Enviar ao jogo) in the chat history.</summary>
     public void AddMilestone(string milestone, string text, string? linkId = null) =>
         AddMessage(new ChatMessage { Role = ChatRole.Milestone, Milestone = milestone, Text = text, LinkId = linkId });
@@ -512,6 +648,14 @@ public sealed class ProjectSession : IAsyncDisposable
     /// <summary>Copies a version's PNG into the linked game and remembers which version is there.</summary>
     public string SendToGame(string sheetFull, GameProject game)
     {
+        if (IsMap)
+        {
+            var dests = ConversationFiles.SendMapToGame(Project, sheetFull, game);
+            _store.Save(Project);
+            var list = string.Join(", ", dests.Select(d => Path.GetRelativePath(game.Path, d).Replace('\\', '/')));
+            AddMilestone(Milestones.Send, $"Enviado ao jogo · {Path.GetFileName(sheetFull)} → {list}");
+            return dests.FirstOrDefault() ?? "";
+        }
         var dest = ConversationFiles.SendToGame(Project, sheetFull, game);
         Project.SentVersion = Path.GetFileName(sheetFull);
         Project.SentPath = dest;
@@ -525,6 +669,14 @@ public sealed class ProjectSession : IAsyncDisposable
     public void RemoveFromGame(GameProject game)
     {
         var sent = Project.SentPath is { } p ? Path.GetRelativePath(game.Path, p).Replace('\\', '/') : null;
+        if (IsMap)
+        {
+            var count = Project.SentFiles.Count;
+            ConversationFiles.RemoveMapFromGame(Project, game);
+            _store.Save(Project);
+            AddMilestone(Milestones.Unsend, $"Removido do jogo · {count} arquivo(s)");
+            return;
+        }
         ConversationFiles.RemoveFromGame(Project, game);
         _store.Save(Project);
         AddMilestone(Milestones.Unsend, sent is null ? "Removido do jogo" : $"Removido do jogo · {sent}");
@@ -564,6 +716,7 @@ public sealed class ProjectSession : IAsyncDisposable
                 File.Copy(src, dst, overwrite: true);
             }
             foreach (var dir in new[] { "sprites", "assets", "out" }) Directory.CreateDirectory(Path.Combine(projectPath, dir));
+            if (kind == AssetKind.Map) Directory.CreateDirectory(Path.Combine(projectPath, "maps"));
             // read by tools/sprite.mjs: a static sprite renders only one frame, tiles never animate
             var kindFile = Path.Combine(projectPath, ".assetscraft", "kind.json");
             var kindJson = $"{{\"kind\": \"{kind.ToString().ToLowerInvariant()}\"}}";

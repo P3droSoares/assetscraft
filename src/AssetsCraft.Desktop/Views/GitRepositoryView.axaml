@@ -1,0 +1,293 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             xmlns:v="using:AssetsCraft.Desktop.Views"
+             x:Class="AssetsCraft.Desktop.Views.GitRepositoryView"
+             x:DataType="vm:GitRepositoryDocument">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.h">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Paper}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.cell">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="Foreground" Value="{DynamicResource Fog}" />
+    </Style>
+    <Style Selector="TextBlock.b"><Setter Property="FontWeight" Value="Bold" /></Style>
+    <Style Selector="TextBlock.err"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="#0066CC" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#0071E3" />
+    </Style>
+    <!-- flat list / tree rows -->
+    <Style Selector="ListBox.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.flat ListBoxItem">
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.flat ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+    </Style>
+    <Style Selector="ListBox.flat ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AcidLime}" />
+    </Style>
+    <Style Selector="ListBox.flat.files ListBoxItem"><Setter Property="Height" Value="22" /></Style>
+    <Style Selector="TreeView.br">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TreeView.br TreeViewItem" x:DataType="vm:GitBranchNode">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+    </Style>
+    <Style Selector="TreeView.br TreeViewItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TreeView.br TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+    </Style>
+    <Style Selector="TreeView.br TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AcidLime}" />
+    </Style>
+    <!-- ref badges -->
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Smoke}" />
+      <Setter Property="Background" Value="{DynamicResource Graphite}" />
+    </Style>
+    <Style Selector="Border.badge.head"><Setter Property="BorderBrush" Value="{DynamicResource AcidLime}" /></Style>
+    <Style Selector="Border.badge.remote"><Setter Property="BorderBrush" Value="#0066CC" /></Style>
+    <Style Selector="Border.badge.tag"><Setter Property="BorderBrush" Value="#B25000" /></Style>
+    <Style Selector="Border.badge TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Paper}" />
+    </Style>
+    <Style Selector="TextBlock.letter">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Width" Value="16" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Fog}" />
+    </Style>
+    <Style Selector="TextBlock.letter.m"><Setter Property="Foreground" Value="#B25000" /></Style>
+    <Style Selector="TextBlock.letter.a"><Setter Property="Foreground" Value="{DynamicResource PulseGreen}" /></Style>
+    <Style Selector="TextBlock.letter.d"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TextBlock.letter.r"><Setter Property="Foreground" Value="#0066CC" /></Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <TreeDataTemplate DataType="vm:GitBranchNode" ItemsSource="{Binding Children}">
+      <StackPanel Orientation="Horizontal" Spacing="6" Height="22" Background="Transparent">
+        <Path Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.1" VerticalAlignment="Center"
+              Data="{Binding IconData}" />
+        <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Paper}"
+                   Classes.b="{Binding IsCurrent}" />
+        <TextBlock Text="{Binding Track}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource Ash}" />
+      </StackPanel>
+    </TreeDataTemplate>
+  </UserControl.DataTemplates>
+
+  <DockPanel Background="{DynamicResource Carbon}">
+    <!-- toolbar -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Obsidian}" Classes="hairline-b" Padding="8,3">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+          <Arc Classes="spinner" Width="12" Height="12" Margin="0,0,6,0" IsVisible="{Binding IsBusy}" />
+          <Button Classes="tb" Command="{Binding FetchCommand}" ToolTip.Tip="Buscar">
+            <Path Classes="tbi" Width="14" Height="14" Data="M8,2 v9 M4,7 l4,4 l4,-4 M2,14 h12" StrokeDashArray="1.5,1.5" />
+          </Button>
+          <Button Classes="tb" Command="{Binding PullCommand}" ToolTip.Tip="Efetuar Pull">
+            <Path Classes="tbi" Width="14" Height="14" Data="M8,2 v9 M4,7 l4,4 l4,-4 M2,14 h12" />
+          </Button>
+          <Button Classes="tb" Command="{Binding PushCommand}" ToolTip.Tip="Enviar por Push">
+            <Path Classes="tbi" Width="14" Height="14" Data="M8,14 v-9 M4,9 l4,-4 l4,4 M2,2 h12" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding LoadCommand}" ToolTip.Tip="Atualizar">
+            <Path Classes="tbi" Width="14" Height="14" Data="M13,8 a5,5 0 1 1 -1.5,-3.5 M13,2 v3 h-3" />
+          </Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Path Width="12" Height="14" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.3" VerticalAlignment="Center"
+                Data="M3,1 v12 M3,3.5 a2,2 0 1 0 0.01,0 M11,4 a2,2 0 1 0 0.01,0 M11,6 c0,3 -8,2 -8,6" />
+          <TextBlock Classes="h" Text="{Binding CurrentBranch}" />
+          <TextBlock Text="{Binding Result}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource Fog}"
+                     Classes.err="{Binding ResultIsError}" TextTrimming="CharacterEllipsis" MaxWidth="600" ToolTip.Tip="{Binding Result}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="200,4,*,4,290">
+      <!-- Branches -->
+      <DockPanel Background="{DynamicResource Obsidian}">
+        <Border DockPanel.Dock="Top" Padding="8,6,8,4">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h" Text="Branches" />
+            <TextBox Text="{Binding BranchFilter}" Watermark="Filtrar branches" FontSize="12" MinHeight="0" Padding="6,3" CornerRadius="0" />
+          </StackPanel>
+        </Border>
+        <TreeView x:Name="BranchTree" Classes="br" ItemsSource="{Binding BranchTree}" />
+      </DockPanel>
+      <GridSplitter Grid.Column="1" Classes="dock" ResizeDirection="Columns" />
+
+      <!-- De Entrada / De Saída / Histórico -->
+      <DockPanel Grid.Column="2">
+        <StackPanel DockPanel.Dock="Top">
+          <Border Classes="hairline-b" Padding="10,6" IsVisible="{Binding HasIncoming}">
+            <StackPanel Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="h" Text="{Binding IncomingHeader}" />
+                <Button Classes="link" Content="Buscar" Command="{Binding FetchCommand}" />
+                <Button Classes="link" Content="Efetuar Pull" Command="{Binding PullCommand}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Incoming}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GitCommitRow">
+                    <Button Classes="link" Foreground="{DynamicResource Mist}" ToolTip.Tip="{Binding Tip}" HorizontalAlignment="Stretch"
+                            Command="{Binding $parent[UserControl].((vm:GitRepositoryDocument)DataContext).SelectCommitCommand}" CommandParameter="{Binding}">
+                      <Grid ColumnDefinitions="*,120,70" Height="22">
+                        <TextBlock Classes="cell" Text="{Binding Subject}" Foreground="{DynamicResource Paper}" />
+                        <TextBlock Classes="cell" Grid.Column="1" Text="{Binding Author}" />
+                        <TextBlock Classes="cell" Grid.Column="2" Text="{Binding ShortHash}" FontFamily="{StaticResource Mono}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <Border Classes="hairline-b" Padding="10,6" IsVisible="{Binding HasOutgoing}">
+            <StackPanel Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="h" Text="{Binding OutgoingHeader}" />
+                <Button Classes="link" Content="Enviar por Push" Command="{Binding PushCommand}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Outgoing}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GitCommitRow">
+                    <Button Classes="link" Foreground="{DynamicResource Mist}" ToolTip.Tip="{Binding Tip}" HorizontalAlignment="Stretch"
+                            Command="{Binding $parent[UserControl].((vm:GitRepositoryDocument)DataContext).SelectCommitCommand}" CommandParameter="{Binding}">
+                      <Grid ColumnDefinitions="*,120,70" Height="22">
+                        <TextBlock Classes="cell" Text="{Binding Subject}" Foreground="{DynamicResource Paper}" />
+                        <TextBlock Classes="cell" Grid.Column="1" Text="{Binding Author}" />
+                        <TextBlock Classes="cell" Grid.Column="2" Text="{Binding ShortHash}" FontFamily="{StaticResource Mono}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <Border Padding="10,6,10,4">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="h" Text="{Binding HistoryTitle}" />
+              <Button Classes="link" Content="Mostrar todo o histórico" Command="{Binding ClearFileFilterCommand}" IsVisible="{Binding HasFileFilter}" />
+            </StackPanel>
+          </Border>
+          <!-- column headers -->
+          <Border Classes="hairline-b" Padding="8,0" Height="22">
+            <Grid ColumnDefinitions="Auto,*,100,95,60">
+              <Border Width="{Binding GraphWidth}" />
+              <TextBlock Grid.Column="1" Classes="cell" FontSize="11" Text="Mensagem" />
+              <TextBlock Grid.Column="2" Classes="cell" FontSize="11" Text="Autor" />
+              <TextBlock Grid.Column="3" Classes="cell" FontSize="11" Text="Data" />
+              <TextBlock Grid.Column="4" Classes="cell" FontSize="11" Text="ID" />
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <ListBox x:Name="HistoryList" Classes="flat" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedCommit}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:GitCommitRow">
+              <Grid ColumnDefinitions="Auto,*,100,95,60" ToolTip.Tip="{Binding Tip}">
+                <v:GitGraphCell Row="{Binding Graph}" Width="{Binding $parent[UserControl].((vm:GitRepositoryDocument)DataContext).GraphWidth}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" ClipToBounds="True" Margin="0,0,8,0">
+                  <ItemsControl ItemsSource="{Binding Badges}" IsVisible="{Binding HasBadges}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GitRefBadge">
+                        <Border Classes="badge" Classes.head="{Binding IsHead}" Classes.remote="{Binding IsRemote}" Classes.tag="{Binding IsTag}">
+                          <TextBlock Text="{Binding Text}" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="cell" Text="{Binding Subject}" Foreground="{DynamicResource Paper}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Author}" />
+                <TextBlock Grid.Column="3" Classes="cell" Text="{Binding When}" />
+                <TextBlock Grid.Column="4" Classes="cell" Text="{Binding ShortHash}" FontFamily="{StaticResource Mono}" FontSize="11" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+      <GridSplitter Grid.Column="3" Classes="dock" ResizeDirection="Columns" />
+
+      <!-- commit details -->
+      <DockPanel Grid.Column="4" Background="{DynamicResource Obsidian}">
+        <TextBlock DockPanel.Dock="Top" Classes="faint" FontSize="12" Margin="10" IsVisible="{Binding !HasCommit}"
+                   Text="Selecione um commit para ver os detalhes." />
+        <StackPanel DockPanel.Dock="Top" Margin="10,8" Spacing="6" IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Classes="h" Text="Commit" />
+          <SelectableTextBlock Text="{Binding Details.Hash}" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource Fog}" />
+          <TextBlock FontSize="12" Foreground="{DynamicResource Mist}">
+            <Run Text="{Binding Details.Author}" />
+            <Run Text="·" Foreground="{DynamicResource Ash}" />
+            <Run Text="{Binding Details.Date}" Foreground="{DynamicResource Fog}" />
+          </TextBlock>
+          <Border Classes="hairline-t" Margin="0,4,0,0" />
+          <SelectableTextBlock Text="{Binding Details.Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Paper}" MaxHeight="200" />
+          <Border Classes="hairline-t" Margin="0,4,0,0" />
+          <TextBlock Classes="faint" FontSize="11" Text="Arquivos (clique duplo para comparar)" />
+        </StackPanel>
+        <ListBox x:Name="FilesList" Classes="flat files" ItemsSource="{Binding CommitFiles}" SelectedItem="{Binding SelectedFile}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:GitCommitFileRow">
+              <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="{Binding Tip}">
+                <TextBlock Classes="cell" Text="{Binding Name}" Foreground="{DynamicResource Paper}" />
+                <TextBlock Grid.Column="1" Classes="cell" Margin="8,0,0,0" FontSize="11" Text="{Binding Folder}" Foreground="{DynamicResource Ash}" />
+                <TextBlock Grid.Column="2" Classes="letter" Text="{Binding Letter}" Classes.m="{Binding IsModified}" Classes.a="{Binding IsAdded}"
+                           Classes.d="{Binding IsDeleted}" Classes.r="{Binding IsRenamed}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

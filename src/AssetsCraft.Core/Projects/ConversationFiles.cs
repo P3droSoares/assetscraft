@@ -20,6 +20,7 @@ public static class ConversationFiles
         };
         var gifs = Path.Combine(dir, "gif");
         if (Directory.Exists(gifs)) files.AddRange(Directory.EnumerateFiles(gifs, stem + "-*.gif"));
+        files.AddRange(Maps.MapDocument.ByproductsOf(sheetFull));
         return files.Where(File.Exists).ToList();
     }
 
@@ -37,6 +38,9 @@ public static class ConversationFiles
         var full = Inside(project, sheetRel, ["out"]);
         var deleted = new List<string>();
         foreach (var f in SpriteVersionFiles(project, full)) DeleteFile(f, deleted);
+        var exportDir = Path.Combine(Path.GetDirectoryName(full)!, "export", Path.GetFileNameWithoutExtension(full));
+        if (Directory.Exists(exportDir) && !Directory.EnumerateFileSystemEntries(exportDir, "*", SearchOption.AllDirectories).Any(File.Exists))
+            Directory.Delete(exportDir, recursive: true);
         return deleted;
     }
 
@@ -159,6 +163,121 @@ public static class ConversationFiles
         project.SentPath = null;
         project.SentBackup = null;
         project.SentCreatedDir = null;
+    }
+
+    // ------------------------------------------------------------------ maps: several files per send
+
+    /// <summary>
+    /// Files a map version sends to the game: every exported file (to its "dest" under Content, or the game's maps
+    /// folder), or just the map PNG when nothing was exported. (source, destination) pairs.
+    /// </summary>
+    public static List<(string Source, string Dest)> MapSendPlan(string versionPng, GameProject game)
+    {
+        var doc = Maps.MapDocument.TryLoad(versionPng);
+        var mapsFolder = GameMapsSample.MapsFolder(game);
+        var content = Path.GetFullPath(game.ContentRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var plan = new List<(string, string)>();
+        var exports = doc?.Exports.Where(e => File.Exists(e.FullPath)).ToList() ?? [];
+        if (exports.Count == 0)
+        {
+            plan.Add((versionPng, Path.Combine(content, mapsFolder, ProjectStore.SpriteTitle(versionPng) + ".png")));
+            return plan;
+        }
+        foreach (var e in exports)
+        {
+            var rel = e.Dest ?? $"{mapsFolder}/{e.Name}";
+            var dest = Path.GetFullPath(Path.Combine(content, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!dest.StartsWith(content, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Recusado: o destino {rel} fica fora da pasta Content do jogo.");
+            if (plan.Any(p => PathEquals(p.Item2, dest)))
+                throw new InvalidOperationException($"Dois arquivos exportados iriam para o mesmo lugar: {rel}.");
+            plan.Add((e.FullPath, dest));
+        }
+        return plan;
+    }
+
+    /// <summary>
+    /// Copies every file of a map version into the game. Files the previous send put in places this one does not use
+    /// are removed (restoring what they replaced); files sent to the same place are overwritten, keeping the original
+    /// backup. Returns the destinations.
+    /// </summary>
+    public static List<string> SendMapToGame(SpriteProject project, string versionPng, GameProject game)
+    {
+        if (!game.Exists) throw new DirectoryNotFoundException($"A pasta do projeto não existe mais: {game.Path}");
+        var plan = MapSendPlan(versionPng, game);
+        var previous = project.SentFiles.ToList();
+        foreach (var old in previous.Where(o => !plan.Any(p => PathEquals(p.Dest, o.Path))))
+            RemoveSentFile(old, game);
+
+        var sent = new List<SentFile>();
+        var backupDir = Path.Combine(project.Path, ".assetscraft", "replaced");
+        var createdNow = new List<string>();   // folders this send creates: every file inside them owns them
+        foreach (var (source, dest) in plan)
+        {
+            var old = previous.FirstOrDefault(o => PathEquals(o.Path, dest));
+            string? backup = old?.Backup, created = old?.CreatedDir;
+            if (old is null)
+            {
+                if (File.Exists(dest))
+                {
+                    Directory.CreateDirectory(backupDir);
+                    backup = Path.Combine(backupDir, $"{sent.Count}-{Path.GetFileName(dest)}");
+                    File.Copy(dest, backup, overwrite: true);
+                }
+                var dir = Path.GetFullPath(Path.GetDirectoryName(dest)!);
+                created = TopmostMissing(dir) ?? createdNow.FirstOrDefault(c =>
+                    PathEquals(dir, c) || dir.StartsWith(c.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+                if (created is not null && !createdNow.Contains(created)) createdNow.Add(created);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(source, dest, overwrite: true);
+            sent.Add(new SentFile(dest, source, backup, created));
+        }
+        project.SentFiles = sent;
+        project.SentVersion = Path.GetFileName(versionPng);
+        project.SentPath = sent.FirstOrDefault()?.Path;
+        project.SentBackup = null;
+        project.SentCreatedDir = null;
+        return sent.Select(s => s.Path).ToList();
+    }
+
+    /// <summary>Undoes a map send: every file goes, what it replaced comes back, empty folders it created are removed.</summary>
+    public static void RemoveMapFromGame(SpriteProject project, GameProject game)
+    {
+        foreach (var f in project.SentFiles) RemoveSentFile(f, game);
+        project.SentFiles = [];
+        project.SentVersion = null;
+        project.SentPath = null;
+        project.SentBackup = null;
+        project.SentCreatedDir = null;
+    }
+
+    /// <summary>Files of the last map send that were changed in the game afterwards.</summary>
+    public static List<string> ChangedMapFiles(SpriteProject project) =>
+        project.SentFiles
+            .Where(f => File.Exists(f.Path) && File.Exists(f.Source) &&
+                        !File.ReadAllBytes(f.Source).AsSpan().SequenceEqual(File.ReadAllBytes(f.Path)))
+            .Select(f => f.Path).ToList();
+
+    private static void RemoveSentFile(SentFile f, GameProject game)
+    {
+        var root = Path.GetFullPath(game.Path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(f.Path);
+        if (!full.StartsWith(root, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Recusado: {f.Path} está fora do projeto do jogo.");
+        if (File.Exists(full)) File.Delete(full);
+        if (f.Backup is { } backup && File.Exists(backup))
+        {
+            File.Copy(backup, full, overwrite: true);
+            File.Delete(backup);
+            return;
+        }
+        if (f.CreatedDir is null) return; // the folder existed before: leave it
+        var stop = Path.GetDirectoryName(Path.GetFullPath(f.CreatedDir));
+        for (var dir = Path.GetDirectoryName(full); dir is not null && dir.StartsWith(root, StringComparison.Ordinal)
+                 && !PathEquals(dir, stop!) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any();
+             dir = Path.GetDirectoryName(dir))
+            Directory.Delete(dir);
     }
 
     private static string? TopmostMissing(string dir)

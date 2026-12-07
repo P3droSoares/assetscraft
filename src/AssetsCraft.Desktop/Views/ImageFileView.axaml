@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.ImageFileView"
+             x:DataType="vm:ImageFileDocument"
+             Background="{DynamicResource Carbon}">
+  <UserControl.Resources>
+    <DrawingBrush x:Key="Checker" TileMode="Tile" DestinationRect="0,0,16,16" Stretch="None">
+      <DrawingBrush.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 h16 v16 h-16 z" />
+          <GeometryDrawing Brush="#EDEDF0" Geometry="M0,0 h8 v8 h-8 z M8,8 h8 v8 h-8 z" />
+        </DrawingGroup>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
+  </UserControl.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="hairline-b" Padding="10,3,4,3" Background="{DynamicResource Obsidian}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+          <ComboBox ItemsSource="{Binding ZoomList}" SelectedItem="{Binding Zoom}" FontSize="11" Padding="8,1" MinHeight="0"
+                    VerticalAlignment="Center" ToolTip.Tip="Zoom (pixels nítidos)" />
+          <Button Classes="tb" Command="{Binding ReloadCommand}" ToolTip.Tip="Recarregar do disco">
+            <Path Classes="tbi" Data="M14,8 a6,6 0 1 1 -2,-4.5 M13,1 v3 h-3" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ShowInFolderCommand}" ToolTip.Tip="Mostrar na pasta">
+            <Path Classes="tbi" Data="M1,3 h5 l2,2 h7 v9 h-14 z" />
+          </Button>
+          <Button Classes="tb" Command="{Binding OpenWithSystemCommand}" ToolTip.Tip="Abrir no app padrão">
+            <Path Classes="tbi" Data="M9,2 h5 v5 M14,2 l-7,7 M12,9 v5 h-10 v-10 h5" />
+          </Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Classes="mono" FontSize="11" Foreground="{DynamicResource Mist}" Text="{Binding InfoText}" />
+          <TextBlock Classes="mono faint" FontSize="11" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Panel Background="{StaticResource Checker}">
+      <Image Source="{Binding Image}" Stretch="Uniform" StretchDirection="Both" Margin="12"
+             RenderOptions.BitmapInterpolationMode="None" IsVisible="{Binding IsFit}" />
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsZoomed}">
+        <Image Source="{Binding Image}" Stretch="Fill" Width="{Binding ScaledWidth}" Height="{Binding ScaledHeight}" Margin="12"
+               RenderOptions.BitmapInterpolationMode="None" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </ScrollViewer>
+      <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Error}"
+                 IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </Panel>
+  </DockPanel>
+</UserControl>

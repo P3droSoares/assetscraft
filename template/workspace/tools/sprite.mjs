@@ -13,6 +13,7 @@
 import * as fs from "node:fs/promises";
 import * as fss from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import pngjs from "pngjs";
 import * as gifenc from "gifenc";
 
@@ -374,6 +375,9 @@ function checkKind(anims) {
       `Esta conversa é de SPRITE ESTÁTICO: a fonte deve ter exatamente 1 quadro (a pose idle), mas tem ${total} ` +
       `(${anims.map((a) => `${a.name}: ${a.frames.length}`).join(", ")}). Deixe só "idle" com 1 quadro; ` +
       "animações são feitas na seção Animação do app, a partir deste sprite.");
+  if (kind === "map")
+    throw new Error("Esta conversa é de MAPA: os tiles são desenhados num .sprite.json, mas quem gera a versão é " +
+      "`node tools/map.mjs render maps/<nome>.map.json` (use `node tools/map.mjs tiles <fonte>` para ver só o tileset).");
   if (kind === "tile") for (const a of anims) a.static = true; // tilesets never get GIFs
   if (kind === "animation" && !anims.some((a) => a.name === "idle"))
     throw new Error('Esta conversa anima um sprite existente: mantenha a animação "idle" com o quadro base (idle/0).');
@@ -640,15 +644,24 @@ const USAGE = `uso:
   node tools/sprite.mjs inspect <arquivo.png> [--cell WxH] [--to sprites/x.sprite.json]
   node tools/sprite.mjs palettes`;
 
-const [cmd, ...rest] = process.argv.slice(2);
-const { pos, opts } = parseArgs(rest);
-try {
-  if (cmd === "render" && pos[0]) await cmdRender(pos[0], opts);
-  else if (cmd === "preview" && pos[0]) await cmdPreview(pos[0], opts);
-  else if (cmd === "inspect" && pos[0]) await cmdInspect(pos[0], opts);
-  else if (cmd === "palettes") cmdPalettes();
-  else { console.log(USAGE); process.exitCode = cmd ? 1 : 0; }
-} catch (e) {
-  console.error("erro: " + (e?.message ?? e));
-  process.exitCode = 1;
+// shared with tools/map.mjs (tiles of a map are built with the same sprite format)
+export {
+  SpriteBuild, blank, clone, over, crop, scaleNearest, resizeNearest, readPng, writePng, previewImage, autoZoom,
+  snapToGamePalette, parseArgs, parseColor,
+};
+
+const isMain = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { pos, opts } = parseArgs(rest);
+  try {
+    if (cmd === "render" && pos[0]) await cmdRender(pos[0], opts);
+    else if (cmd === "preview" && pos[0]) await cmdPreview(pos[0], opts);
+    else if (cmd === "inspect" && pos[0]) await cmdInspect(pos[0], opts);
+    else if (cmd === "palettes") cmdPalettes();
+    else { console.log(USAGE); process.exitCode = cmd ? 1 : 0; }
+  } catch (e) {
+    console.error("erro: " + (e?.message ?? e));
+    process.exitCode = 1;
+  }
 }

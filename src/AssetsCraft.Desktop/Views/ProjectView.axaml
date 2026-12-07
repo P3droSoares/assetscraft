@@ -7,12 +7,13 @@
              x:DataType="vm:ProjectViewModel"
              DragDrop.AllowDrop="True">
 
-  <Grid ColumnDefinitions="*,16,400">
+  <views:DockHost x:Name="Dock">
     <!-- ======================= conversation ======================= -->
-    <Border x:Name="ChatArea" Grid.Column="0" Classes="card" Padding="0" ClipToBounds="True">
+    <views:DockPane PaneId="chat" Title="Chat" DefaultSide="Left" DefaultSize="420">
+    <Border x:Name="ChatArea" ClipToBounds="True">
       <DockPanel>
         <!-- status -->
-        <Border DockPanel.Dock="Top" Classes="hairline-b" Background="{StaticResource Obsidian}" Padding="20,8"
+        <Border DockPanel.Dock="Top" Classes="hairline-b" Background="{DynamicResource Obsidian}" Padding="20,8"
                 IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Arc Classes="spinner" />
@@ -21,8 +22,8 @@
         </Border>
 
         <!-- composer -->
-        <Border DockPanel.Dock="Bottom" Padding="16">
-          <Border Classes="panel" CornerRadius="12" Padding="12,8,8,8">
+        <Border DockPanel.Dock="Bottom" Padding="10">
+          <Border Classes="panel" CornerRadius="6" Padding="12,8,8,8">
             <DockPanel>
               <!-- files waiting to be sent: each one is inspiration or material used in the sprite -->
               <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding PendingAttachments}" IsVisible="{Binding HasAttachments}"
@@ -43,7 +44,7 @@
                           </Border>
                         </Panel>
                         <StackPanel VerticalAlignment="Center" MaxWidth="160">
-                          <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Mist}" />
+                          <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Mist}" />
                           <TextBlock Classes="mono faint" FontSize="10" Text="{Binding SizeText}" />
                         </StackPanel>
                         <ToggleButton Classes="use" IsChecked="{Binding UseAsMaterial}" Content="{Binding UseLabel}"
@@ -69,7 +70,7 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:Swatch">
-                      <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Color}" BorderBrush="{StaticResource Graphite}" BorderThickness="1" />
+                      <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Color}" BorderBrush="{DynamicResource Graphite}" BorderThickness="1" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -81,7 +82,7 @@
                   <Button Classes="primary" Content="Enviar" Command="{Binding SendCommand}" IsVisible="{Binding !IsBusy}" />
                   <Button Classes="stop" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Border Width="8" Height="8" CornerRadius="1" Background="{StaticResource Mist}" VerticalAlignment="Center" />
+                      <Border Width="8" Height="8" CornerRadius="1" Background="{DynamicResource Mist}" VerticalAlignment="Center" />
                       <TextBlock Text="Parar" />
                     </StackPanel>
                   </Button>
@@ -90,17 +91,17 @@
                   <Button Classes="text" Click="OnAttach"
                           ToolTip.Tip="Imagens, sprites, vídeos ou PDFs. Também dá para arrastar para qualquer lugar desta tela.">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="+" FontSize="15" Foreground="{StaticResource Fog}" Margin="0,-2,0,0" />
-                      <TextBlock Text="Anexar" FontSize="12" Foreground="{StaticResource Fog}" />
+                      <TextBlock Text="+" FontSize="15" Foreground="{DynamicResource Fog}" Margin="0,-2,0,0" />
+                      <TextBlock Text="Anexar" FontSize="12" Foreground="{DynamicResource Fog}" />
                     </StackPanel>
                   </Button>
-                  <Border Width="1" Height="14" Background="{StaticResource Graphite}" Margin="4,0" />
+                  <Border Width="1" Height="14" Background="{DynamicResource Graphite}" Margin="4,0" />
                   <!-- model picker -->
                   <Button x:Name="ModelButton" Classes="text" IsEnabled="{Binding !IsBusy}"
                           ToolTip.Tip="Modelo usado nesta etapa (troca sem perder o histórico)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="{Binding ModelLabel}" FontSize="12" Foreground="{StaticResource Fog}" />
-                      <Path Width="8" Height="5" Stretch="Uniform" Stroke="{StaticResource Fog}" StrokeThickness="1.3"
+                      <TextBlock Text="{Binding ModelLabel}" FontSize="12" Foreground="{DynamicResource Fog}" />
+                      <Path Width="8" Height="5" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.3"
                             Data="M0,0 L4,4 L8,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.Flyout>
@@ -113,10 +114,10 @@
                                 <Button Classes="pick" Click="OnModelPicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                   <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Spacing="2">
-                                      <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{StaticResource Mist}" />
-                                      <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{StaticResource Ash}" TextWrapping="Wrap" />
+                                      <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource Mist}" />
+                                      <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource Ash}" TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <Path Grid.Column="1" Width="11" Height="8" Stretch="Uniform" Stroke="{StaticResource Paper}" StrokeThickness="1.5"
+                                    <Path Grid.Column="1" Width="11" Height="8" Stretch="Uniform" Stroke="{DynamicResource Paper}" StrokeThickness="1.5"
                                           Data="M0,4 L4,8 L11,0" VerticalAlignment="Center" Margin="10,0,2,0"
                                           IsVisible="{Binding IsSelected}" />
                                   </Grid>
@@ -128,7 +129,7 @@
                       </Flyout>
                     </Button.Flyout>
                   </Button>
-                  <Border Width="1" Height="14" Background="{StaticResource Graphite}" Margin="4,0" />
+                  <Border Width="1" Height="14" Background="{DynamicResource Graphite}" Margin="4,0" />
                   <Border Classes="kbd"><TextBlock Text="↵" /></Border>
                   <TextBlock Classes="faint" FontSize="12" Text="enviar" VerticalAlignment="Center" />
                 </StackPanel>
@@ -149,7 +150,7 @@
                          Text="{Binding EmptyText}" />
               <Border Classes="notice" HorizontalAlignment="Left" MaxWidth="560" IsVisible="{Binding HasGameStyle}"
                       ToolTip.Tip="Uma cópia dos PNGs do projeto fica em references/game-style. O jogo não é alterado. Para outro estilo, é só pedir.">
-                <TextBlock FontSize="12" Foreground="{StaticResource Mist}" TextWrapping="Wrap" Text="{Binding GameStyleText}" />
+                <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" TextWrapping="Wrap" Text="{Binding GameStyleText}" />
               </Border>
               <TextBlock Classes="label-strong" Text="Ideias para começar" Margin="0,6,0,0" />
               <ItemsControl ItemsSource="{Binding SuggestionList}">
@@ -171,7 +172,7 @@
                 <DataTemplate DataType="vm:UserMessageViewModel">
                   <Border Classes="msg-user">
                     <StackPanel Spacing="8">
-                      <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{StaticResource Paper}" LineHeight="22" />
+                      <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{DynamicResource Paper}" LineHeight="22" />
                       <ItemsControl ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}">
                         <ItemsControl.ItemsPanel>
                           <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -182,7 +183,7 @@
                               <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Border Classes="badge"><TextBlock Classes="mono" FontSize="10" Text="{Binding Badge}" /></Border>
                                 <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="200" TextTrimming="CharacterEllipsis"
-                                           Foreground="{StaticResource Mist}" VerticalAlignment="Center" />
+                                           Foreground="{DynamicResource Mist}" VerticalAlignment="Center" />
                               </StackPanel>
                             </Border>
                           </DataTemplate>
@@ -196,8 +197,8 @@
                   <Border Classes="msg-assistant">
                     <StackPanel Spacing="2">
                       <SelectableTextBlock views:MarkdownText.Source="{Binding Text}" TextWrapping="Wrap" LineHeight="23" FontSize="14"
-                                           Foreground="{StaticResource Mist}" />
-                      <TextBlock Text="▍" Foreground="{StaticResource Fog}" IsVisible="{Binding IsStreaming}" />
+                                           Foreground="{DynamicResource Mist}" />
+                      <TextBlock Text="▍" Foreground="{DynamicResource Fog}" IsVisible="{Binding IsStreaming}" />
                     </StackPanel>
                   </Border>
                 </DataTemplate>
@@ -221,7 +222,7 @@
                       </StackPanel>
                     </Expander.Header>
                     <ScrollViewer MaxHeight="320">
-                      <SelectableTextBlock Classes="mono" Foreground="{StaticResource Fog}" Text="{Binding Details}" TextWrapping="Wrap" LineHeight="19" />
+                      <SelectableTextBlock Classes="mono" Foreground="{DynamicResource Fog}" Text="{Binding Details}" TextWrapping="Wrap" LineHeight="19" />
                     </ScrollViewer>
                   </Expander>
                 </DataTemplate>
@@ -254,24 +255,110 @@
 
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="2,12" IsVisible="{Binding IsBusy}">
               <Arc Classes="spinner" />
-              <TextBlock Classes="muted" FontSize="13" Text="Claude trabalhando…" />
+              <StackPanel Spacing="1">
+                <TextBlock Classes="muted" FontSize="13" Text="{Binding WorkingText}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" FontSize="11" Opacity="0.7" Text="{Binding WorkingDetail}" />
+              </StackPanel>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>
     </Border>
-
+    </views:DockPane>
 
     <!-- ======================= side: result + next step ======================= -->
-    <DockPanel Grid.Column="2">
+    <!-- ======================= side: game code (Desenvolvimento) ======================= -->
+    <views:DockPane PaneId="dev" Title="Repositório" DefaultSide="Right" DefaultSize="320">
+    <ScrollViewer>
+      <StackPanel>
+        <Border Classes="section">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="label-strong" Text="Repositório do jogo" />
+            <Button Classes="text" Padding="0" HorizontalAlignment="Left" Command="{Binding OpenDevRepoCommand}" ToolTip.Tip="Abrir a pasta">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding DevRepoName}" FontSize="14" Foreground="{DynamicResource Paper}" />
+                <TextBlock Classes="mono faint" FontSize="10" Text="{Binding DevRepoPath}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RunGameCommand}"
+                    ToolTip.Tip="Compila e (re)abre o jogo com o que o Claude acabou de mudar">
+              <TextBlock Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RunGameLabel}" />
+            </Button>
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                       Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GameRunText}" />
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding OpenToolCommand}" CommandParameter="dev"
+                    ToolTip.Tip="Alterações, diff, compilação, commit/push e histórico do jogo">
+              <TextBlock Text="Ferramentas de desenvolvimento" FontSize="12" />
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="section">
+          <StackPanel Spacing="8">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="text" FontSize="11" Padding="4,0" Content="Atualizar"
+                      Command="{Binding RefreshDevChangesCommand}" />
+              <TextBlock Classes="label-strong" Text="Arquivos alterados" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding DevChangesText}" />
+            <ItemsControl ItemsSource="{Binding DevChanges}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DevChange">
+                  <Button Classes="text" Padding="0,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).OpenDevFileCommand}"
+                          CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Left" Classes="mono faint" FontSize="10" Width="34" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
+                      <StackPanel>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="mono faint" FontSize="10" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="section">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="label-strong" Text="Como funciona" />
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                       Text="O Claude lê e edita o código do jogo e compila para conferir. Ele não roda o jogo nem faz commit: teste com Abrir jogo e revise as mudanças pelo git antes de commitar." />
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                       Text="Arte nova (sprites, mapas) se cria na seção Assets e chega ao jogo pelo Enviar ao jogo." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    </views:DockPane>
+
+    <views:DockPane PaneId="versions" Title="{Binding StepTitle}" DefaultSide="Right" DefaultSize="400">
+    <DockPanel>
       <!-- next step, always visible: the one thing to do when the version looks good -->
-      <Border DockPanel.Dock="Bottom" Classes="cta" Margin="0,12,0,0" IsVisible="{Binding HasSelection}">
+      <Border DockPanel.Dock="Bottom" Classes="cta" IsVisible="{Binding HasSelection}">
         <StackPanel Spacing="8">
-          <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+          <!-- tile studio: the version goes back into its map -->
+          <StackPanel Spacing="6" IsVisible="{Binding IsTileStudio}">
+            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding ApplyToMapCommand}" ToolTip.Tip="Grava este tile no map.json do mapa e renderiza uma versão nova do mapa">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Arc Classes="spinner" Width="12" Height="12" IsVisible="{Binding IsApplyingToMap}" />
+                <TextBlock Text="{Binding ApplyToMapLabel}" />
+              </StackPanel>
+            </Button>
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding TileStudioScope}" />
+            <TextBlock FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding ApplyToMapStatus}"
+                       Classes="faint" Classes.error="{Binding ApplyToMapFailed}"
+                       IsVisible="{Binding ApplyToMapStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+          <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding !IsTileStudio}"
                   Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryActionCommand}" IsEnabled="{Binding !IsBusy}" />
-          <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding PrimaryActionHint}" />
+          <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding PrimaryActionHint}" IsVisible="{Binding !IsTileStudio}" />
           <Button Classes="text" HorizontalAlignment="Center" FontSize="12" Content="{Binding SecondarySendLabel}"
-                  Command="{Binding SendToGameCommand}" IsVisible="{Binding IsSprite}"
+                  Command="{Binding SendToGameCommand}" IsVisible="{Binding ShowSecondarySend}"
                   ToolTip.Tip="{Binding SendTarget, StringFormat='Copia o PNG desta versão para {0}'}" />
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
             <Ellipse Classes="sent-dot" IsVisible="{Binding IsSentToGame}" />
@@ -284,24 +371,32 @@
       </Border>
 
       <ScrollViewer x:Name="SideScroll">
-        <StackPanel Spacing="12">
+        <StackPanel>
           <!-- viewer -->
-          <Border Classes="card" Padding="14">
+          <Border Classes="section">
             <StackPanel Spacing="10">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasSelection}">
+                  <Button Classes="text" Command="{Binding OpenToolCommand}" CommandParameter="pixels"
+                          ToolTip.Tip="Abre esta versão no editor de pixels (lápis, balde, seleção, paleta…)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.4"
+                            Data="M11,1 l4,4 l-9,9 h-4 v-4 z" VerticalAlignment="Center" />
+                      <TextBlock Text="Editar pixels" FontSize="12" />
+                    </StackPanel>
+                  </Button>
                   <Button Classes="text" Click="OnPreview" ToolTip.Tip="Ver em tela grande, quadro a quadro">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Path Width="10" Height="10" Stretch="Uniform" Stroke="{StaticResource Mist}" StrokeThickness="1.4"
+                      <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.4"
                             Data="M0,4 L0,0 L4,0 M6,0 L10,0 L10,4 M10,6 L10,10 L6,10 M4,10 L0,10 L0,6" VerticalAlignment="Center" />
                       <TextBlock Text="Ampliar" FontSize="12" />
                     </StackPanel>
                   </Button>
                   <Button Classes="text" Padding="8,6" ToolTip.Tip="Mais opções desta versão">
                     <StackPanel Orientation="Horizontal" Spacing="2.5">
-                      <Ellipse Width="3" Height="3" Fill="{StaticResource Fog}" />
-                      <Ellipse Width="3" Height="3" Fill="{StaticResource Fog}" />
-                      <Ellipse Width="3" Height="3" Fill="{StaticResource Fog}" />
+                      <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                      <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                      <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
                     </StackPanel>
                     <Button.Flyout>
                       <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -326,16 +421,16 @@
               </DockPanel>
 
               <!-- nothing yet: say where the result will show up -->
-              <Border Classes="panel" Padding="18,40" IsVisible="{Binding HasNoSprites}" BorderBrush="{StaticResource Smoke}">
+              <Border Classes="panel" Padding="18,40" IsVisible="{Binding HasNoSprites}" BorderBrush="{DynamicResource Smoke}">
                 <StackPanel Spacing="6" HorizontalAlignment="Center">
-                  <TextBlock FontSize="13" Text="A primeira versão aparece aqui" Foreground="{StaticResource Mist}" HorizontalAlignment="Center" />
+                  <TextBlock FontSize="13" Text="A primeira versão aparece aqui" Foreground="{DynamicResource Mist}" HorizontalAlignment="Center" />
                   <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260"
                              Text="Descreva no chat ao lado. O sprite toca aqui em pixels nítidos, sem borrar." />
                 </StackPanel>
               </Border>
 
               <StackPanel Spacing="10" IsVisible="{Binding HasSelection}">
-                <Border CornerRadius="6" ClipToBounds="True" BorderBrush="{StaticResource Graphite}" BorderThickness="1">
+                <Border CornerRadius="6" ClipToBounds="True" BorderBrush="{DynamicResource Graphite}" BorderThickness="1">
                   <views:SpriteCanvas x:Name="MainCanvas" Height="280"
                                       Sheet="{Binding Sheet}" Animation="{Binding SelectedAnimation}"
                                       IsPlaying="{Binding IsPlaying}" Position="{Binding Position}"
@@ -387,8 +482,8 @@
                     <Button Classes="ms wide" Content="◀" Command="{Binding StepFrameCommand}" CommandParameter="-1" ToolTip.Tip="Quadro anterior" />
                     <Button Classes="ms wide" Command="{Binding TogglePlayCommand}" ToolTip.Tip="{Binding PlayLabel}">
                       <Panel>
-                        <Path Width="7" Height="8" Stretch="Uniform" Fill="{StaticResource Mist}" Data="M0,0 L7,4 L0,8 Z" IsVisible="{Binding !IsPlaying}" />
-                        <Path Width="7" Height="8" Stretch="Uniform" Fill="{StaticResource Mist}" Data="M0,0 H2.5 V8 H0 Z M4.5,0 H7 V8 H4.5 Z" IsVisible="{Binding IsPlaying}" />
+                        <Path Width="7" Height="8" Stretch="Uniform" Fill="{DynamicResource Mist}" Data="M0,0 L7,4 L0,8 Z" IsVisible="{Binding !IsPlaying}" />
+                        <Path Width="7" Height="8" Stretch="Uniform" Fill="{DynamicResource Mist}" Data="M0,0 H2.5 V8 H0 Z M4.5,0 H7 V8 H4.5 Z" IsVisible="{Binding IsPlaying}" />
                       </Panel>
                     </Button>
                     <Button Classes="ms wide" Content="▶" Command="{Binding StepFrameCommand}" CommandParameter="1" ToolTip.Tip="Próximo quadro" />
@@ -443,7 +538,7 @@
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ExportError}"
                      IsVisible="{Binding ExportError, Converter={x:Static ObjectConverters.IsNotNull}}" />
           <Border Classes="notice" IsVisible="{Binding ExportInfo, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock FontSize="12" Foreground="{StaticResource Mist}" TextWrapping="Wrap" Text="{Binding ExportInfo}" />
+            <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" TextWrapping="Wrap" Text="{Binding ExportInfo}" />
           </Border>
 
           <!-- files: materials used in the sprite + GIFs, out of the way until needed -->
@@ -491,5 +586,235 @@
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
-  </Grid>
+    </views:DockPane>
+
+    <!-- ======================= side (maps): the map in real size, its tileset and one tile ======================= -->
+    <views:DockPane PaneId="map" Title="Mapa" DefaultSide="Right" DefaultSize="600">
+    <DockPanel>
+      <Border DockPanel.Dock="Bottom" Classes="cta" IsVisible="{Binding HasSelection}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Spacing="4" Margin="12,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+              <Ellipse Classes="sent-dot" IsVisible="{Binding IsSentToGame}" />
+              <TextBlock Classes="faint" FontSize="11" Text="{Binding SentInfo}" />
+            </StackPanel>
+            <Button Classes="text" HorizontalAlignment="Right" FontSize="12" Content="Remover do jogo"
+                    Command="{Binding RemoveFromGameCommand}" IsVisible="{Binding IsSentToGame}"
+                    ToolTip.Tip="Desfaz o envio: apaga os arquivos do mapa do projeto do jogo e devolve o que estava lá antes" />
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryActionCommand}" IsEnabled="{Binding !IsBusy}" />
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding PrimaryActionHint}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <Border Classes="section" BorderThickness="0" Padding="10">
+        <DockPanel>
+          <!-- header -->
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasSelection}">
+              <Button Classes="text" Click="OnMapPreview" ToolTip.Tip="Abrir o mapa numa janela grande">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.4"
+                        Data="M0,4 L0,0 L4,0 M6,0 L10,0 L10,4 M10,6 L10,10 L6,10 M4,10 L0,10 L0,6" VerticalAlignment="Center" />
+                  <TextBlock Text="Ampliar" FontSize="12" />
+                </StackPanel>
+              </Button>
+              <Button Classes="text" Padding="8,6" ToolTip.Tip="Mais opções desta versão">
+                <StackPanel Orientation="Horizontal" Spacing="2.5">
+                  <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                  <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                  <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                </StackPanel>
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="Exportar PNG + arquivos do mapa…" Click="OnExportMap"
+                              ToolTip.Tip="Copia o PNG do mapa e os arquivos no formato do jogo para uma pasta" />
+                    <MenuItem Header="Salvar só o PNG do mapa…" Click="OnSavePngClick" />
+                    <MenuItem Header="Abrir no visualizador do sistema" Command="{Binding OpenSpriteExternallyCommand}" />
+                    <MenuItem Header="Mostrar na pasta" Command="{Binding ShowInFolderCommand}" />
+                    <MenuItem Header="Atualizar" Command="{Binding RefreshFilesCommand}" />
+                    <Separator />
+                    <MenuItem Header="Remover do jogo…" Command="{Binding RemoveFromGameCommand}" IsVisible="{Binding IsSentToGame}" />
+                    <MenuItem Header="Excluir esta versão…" Click="OnDeleteSpriteClick" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Classes="section" Text="Mapa" />
+              <Border Classes="badge in-use" IsVisible="{Binding HasSelection}">
+                <TextBlock Classes="mono" FontSize="11" Text="{Binding SelectedVersionLabel}" />
+              </Border>
+              <TextBlock Classes="mono faint" FontSize="11" VerticalAlignment="Center" Text="{Binding MapSummary}" />
+            </StackPanel>
+          </DockPanel>
+
+          <!-- tabs: the whole map, every tile together, one tile -->
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding HasMap}">
+            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Sprites}" SelectedItem="{Binding SelectedSprite}" FontSize="12" MinWidth="96"
+                      ToolTip.Tip="Versões: peça ajustes no chat para criar outra">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:MediaFile">
+                  <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Info}">
+                    <Ellipse Classes="sent-dot" IsVisible="{Binding IsSent}" />
+                    <TextBlock Classes="mono" FontSize="12" Text="{Binding VersionLabel}" />
+                    <TextBlock Classes="faint" FontSize="10" Text="nova" VerticalAlignment="Center" IsVisible="{Binding IsLatest}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ListBox Classes="chips" ItemsSource="{Binding MapTabList}" SelectedIndex="{Binding MapTabIndex}">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontSize="12" /></DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+
+          <!-- tools of each tab -->
+          <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0" IsVisible="{Binding HasMap}">
+            <!-- map -->
+            <StackPanel Spacing="8" IsVisible="{Binding IsMapTab}">
+              <views:MapPaintBar />
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                  <CheckBox Content="Grade" IsChecked="{Binding MapShowGrid}" FontSize="12" ToolTip.Tip="Linhas entre os tiles" />
+                  <ComboBox ItemsSource="{Binding MapZoomList}" SelectedItem="{Binding SelectedMapZoom}" FontSize="12" Width="100" ToolTip.Tip="Zoom (ou a roda do mouse)">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MapZoomChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <!-- layers: one flyout with eye toggles, top layer first -->
+                  <Button Classes="tool" IsVisible="{Binding HasManyMapLayers}" ToolTip.Tip="Mostrar/ocultar camadas na visão">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Width="12" Height="12" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.3" VerticalAlignment="Center"
+                            Data="M8,1 l7,4 l-7,4 l-7,-4 z M1,8 l7,4 l7,-4 M1,11 l7,4 l7,-4" />
+                      <TextBlock Text="Camadas" />
+                      <Path Width="7" Height="4" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.2" VerticalAlignment="Center" Data="M0,0 L4,4 L8,0" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <Flyout Placement="TopEdgeAlignedLeft">
+                        <StackPanel Width="230" Spacing="0">
+                          <DockPanel Margin="10,4,6,6">
+                            <Button DockPanel.Dock="Right" Classes="text" FontSize="11" Padding="6,2" Content="todas" Command="{Binding ShowAllLayersCommand}" />
+                            <TextBlock Classes="label-strong" Text="Camadas" VerticalAlignment="Center" />
+                          </DockPanel>
+                          <ItemsControl ItemsSource="{Binding MapLayers}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate><views:ReversedStackPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:MapLayerToggle">
+                                <Border Classes="layer-row">
+                                  <DockPanel>
+                                    <ToggleButton DockPanel.Dock="Left" Classes="eye" IsChecked="{Binding IsVisible}" ToolTip.Tip="Mostrar/ocultar">
+                                      <Panel>
+                                        <Path Classes="eye-on" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 z M8,6 a2,2 0 1 0 0.01,0" />
+                                        <Path Classes="eye-off" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 z M2,14 l12,-12" />
+                                      </Panel>
+                                    </ToggleButton>
+                                    <TextBlock DockPanel.Dock="Right" Classes="faint" FontSize="10" Text="{Binding Badge}" VerticalAlignment="Center" Margin="6,0,8,0" />
+                                    <Button Classes="text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,7"
+                                            Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).SoloLayerCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="Ver só esta camada">
+                                      <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                  </DockPanel>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                  <ToggleButton Classes="tool" IsChecked="{Binding ShowCollision}" ToolTip.Tip="Mostrar as paredes e caixas de colisão do jogo sobre o mapa">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Width="9" Height="9" CornerRadius="2" Background="#CCFF3B3B" VerticalAlignment="Center" />
+                      <TextBlock Text="Colisão" />
+                    </StackPanel>
+                  </ToggleButton>
+                </StackPanel>
+              </DockPanel>
+              <TextBlock Classes="mono faint" FontSize="11" Text="{Binding MapHoverText}" TextTrimming="CharacterEllipsis" />
+              <Border Classes="notice" Padding="10,6" IsVisible="{Binding HasMapSelection}">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                    <Button Classes="primary" FontSize="12" Padding="10,4" Content="Usar no pedido" Command="{Binding UseMapSelectionCommand}"
+                            ToolTip.Tip="Cita esta seleção na mensagem, para o Claude mudar só ali" />
+                    <Button Classes="text" FontSize="11" Padding="6,4" Content="✕" Command="{Binding ClearMapSelectionCommand}" ToolTip.Tip="Limpar seleção (Esc)" />
+                  </StackPanel>
+                  <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding MapSelectionText}" />
+                </DockPanel>
+              </Border>
+            </StackPanel>
+            <!-- tileset -->
+            <StackPanel Spacing="6" IsVisible="{Binding IsTilesetTab}">
+              <TextBlock Classes="mono faint" FontSize="11" Text="{Binding TileHoverText}" />
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasSelectedTile}">
+                  <Button Classes="text" FontSize="12" Content="Ver de perto" Command="{Binding ShowMapTabCommand}" CommandParameter="2" />
+                  <Button Classes="text" FontSize="12" Content="Onde está no mapa" Command="{Binding ShowMapTabCommand}" CommandParameter="0" />
+                  <Button FontSize="12" Padding="10,4" Content="Usar no pedido" Command="{Binding UseSelectedTileCommand}" />
+                </StackPanel>
+                <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding SelectedTileText}" />
+              </DockPanel>
+            </StackPanel>
+            <!-- one tile -->
+            <DockPanel IsVisible="{Binding IsTileTab}">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Classes="ms wide" Content="◀" Command="{Binding StepTileCommand}" CommandParameter="-1" ToolTip.Tip="Tile anterior" />
+                <Button Classes="ms wide" Content="▶" Command="{Binding StepTileCommand}" CommandParameter="1" ToolTip.Tip="Próximo tile" />
+                <Button FontSize="12" Padding="10,4" Content="Usar no pedido" Command="{Binding UseSelectedTileCommand}" IsVisible="{Binding HasSelectedTile}" />
+              </StackPanel>
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Mist}" Text="{Binding SelectedTileText}" />
+                <TextBlock Classes="faint" FontSize="11" Text="{Binding SelectedTileUses}" />
+              </StackPanel>
+            </DockPanel>
+
+            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding MapFilesText, StringFormat='Arquivos para o jogo: {0}'}" />
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ExportError}"
+                       IsVisible="{Binding ExportError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Border Classes="notice" IsVisible="{Binding ExportInfo, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" TextWrapping="Wrap" Text="{Binding ExportInfo}" />
+            </Border>
+          </StackPanel>
+
+          <Panel>
+            <!-- nothing yet -->
+            <Border Classes="panel" Padding="18,40" IsVisible="{Binding !HasMap}" BorderBrush="{DynamicResource Smoke}" VerticalAlignment="Center">
+              <StackPanel Spacing="6" HorizontalAlignment="Center">
+                <TextBlock FontSize="13" Text="O mapa aparece aqui, em tamanho real" Foreground="{DynamicResource Mist}" HorizontalAlignment="Center" />
+                <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="340"
+                           Text="Descreva no chat ao lado. Você vê o mapa inteiro, o tileset com todos os tiles juntos e cada tile de perto." />
+              </StackPanel>
+            </Border>
+            <Border CornerRadius="6" ClipToBounds="True" BorderBrush="{DynamicResource Graphite}" BorderThickness="1" IsVisible="{Binding HasMap}">
+              <Panel>
+                <views:MapCanvas x:Name="MapView" IsVisible="{Binding IsMapTab}"
+                                 Document="{Binding Map}" HiddenLayers="{Binding HiddenLayers}" Zoom="{Binding MapZoom}"
+                                 ShowGrid="{Binding MapShowGrid}" Backdrop="{Binding Backdrop.Id}"
+                                 Selection="{Binding MapSelection}" Hover="{Binding MapHover}"
+                                 Painter="{Binding}" Collision="{Binding}" ShowCollision="{Binding ShowCollision}" />
+                <ScrollViewer IsVisible="{Binding IsTilesetTab}" Padding="8">
+                  <views:TilesetCanvas Document="{Binding Map}" SelectedTile="{Binding SelectedTile}" HoverTile="{Binding HoverTile}"
+                                       Backdrop="{Binding Backdrop.Id}" />
+                </ScrollViewer>
+                <views:TileCanvas IsVisible="{Binding IsTileTab}" Document="{Binding Map}" Tile="{Binding SelectedTile}" Backdrop="{Binding Backdrop.Id}" />
+              </Panel>
+            </Border>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    </views:DockPane>
+  </views:DockHost>
 </UserControl>

@@ -1,0 +1,143 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.FileExplorerView"
+             x:DataType="vm:FileExplorerViewModel"
+             Background="{DynamicResource Carbon}">
+  <UserControl.Styles>
+    <Style Selector="TreeView.files TreeViewItem" x:DataType="vm:FileNode">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="ListBox.found ListBoxItem">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="8,2" />
+    </Style>
+    <Style Selector="Path.ficon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="StrokeThickness" Value="1.2" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tb.on Path.tbi">
+      <Setter Property="Stroke" Value="{DynamicResource AcidLime}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- root + actions -->
+    <Border DockPanel.Dock="Top" Classes="hairline-b" Padding="4,3">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="0">
+          <Button Classes="tb" Command="{Binding NewFileCommand}" CommandParameter="{x:Null}" ToolTip.Tip="Novo arquivo">
+            <Path Classes="tbi" Data="M3,1 h6 l3,3 v11 h-9 z M7,7 v5 M4.5,9.5 h5" />
+          </Button>
+          <Button Classes="tb" Command="{Binding NewFolderCommand}" CommandParameter="{x:Null}" ToolTip.Tip="Nova pasta">
+            <Path Classes="tbi" Data="M1,3 h5 l2,2 h7 v9 h-14 z M8,7 v5 M5.5,9.5 h5" />
+          </Button>
+          <Button Classes="tb" Command="{Binding RefreshCommand}" ToolTip.Tip="Atualizar">
+            <Path Classes="tbi" Data="M14,8 a6,6 0 1 1 -2,-4.5 M13,1 v3 h-3" />
+          </Button>
+          <Button Classes="tb" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Recolher tudo">
+            <Path Classes="tbi" Data="M2,2 h12 v12 h-12 z M5,8 h6" />
+          </Button>
+          <Button Classes="tb" Classes.on="{Binding ShowIgnored}" Command="{Binding ToggleIgnoredCommand}"
+                  ToolTip.Tip="Mostrar arquivos ignorados (bin, obj, .git, node_modules…)">
+            <Path Classes="tbi" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 M8,6 a2,2 0 1 0 0.01,0" />
+          </Button>
+        </StackPanel>
+        <ComboBox ItemsSource="{Binding RootList}" SelectedItem="{Binding SelectedRoot}" FontSize="12" Padding="8,2" MinHeight="0"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,0,4,0"
+                  ToolTip.Tip="O que mostrar: os arquivos do jogo ou os da conversa aberta (workspace do Claude)" />
+      </DockPanel>
+    </Border>
+
+    <!-- search -->
+    <Border DockPanel.Dock="Top" Classes="hairline-b" Padding="6,4">
+      <TextBox x:Name="FilterBox" Text="{Binding Filter}" Watermark="Buscar arquivos" FontSize="12" Padding="8,3" MinHeight="0"
+               KeyDown="OnFilterKeyDown" />
+    </Border>
+
+    <!-- messages -->
+    <TextBlock DockPanel.Dock="Bottom" Classes="faint" FontSize="11" Margin="8,4" TextWrapping="Wrap" Text="{Binding Message}"
+               IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <TextBlock DockPanel.Dock="Top" Classes="faint" FontSize="11" Margin="8,4,8,0" Text="{Binding SearchInfo}" IsVisible="{Binding IsSearching}" />
+
+    <Panel>
+      <TreeView x:Name="Tree" Classes="files" ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedNode}"
+                IsVisible="{Binding IsTree}" DoubleTapped="OnTreeDoubleTapped" KeyDown="OnTreeKeyDown"
+                PointerPressed="OnTreePointerPressed">
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate x:DataType="vm:FileNode" ItemsSource="{Binding Children}">
+            <DockPanel Background="Transparent" ToolTip.Tip="{Binding RelativePath}">
+              <TextBlock DockPanel.Dock="Right" Classes="mono" FontSize="11" Margin="6,0" Text="{Binding GitStatus}"
+                         Foreground="{Binding GitColor}" IsVisible="{Binding HasGitStatus}" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Classes="ficon" Data="{Binding IconData}" Stroke="{Binding IconColor}" />
+                <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{Binding NameColor}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DockPanel>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+        <TreeView.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Abrir" InputGesture="Enter" Command="{Binding OpenCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Abrir no app padrão" Command="{Binding OpenWithSystemCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Mostrar na pasta" Command="{Binding ShowInFolderCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Anexar ao pedido do chat" Command="{Binding AttachToChatCommand}" CommandParameter="{x:Null}" />
+            <Separator />
+            <MenuItem Header="Novo arquivo…" Command="{Binding NewFileCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Nova pasta…" Command="{Binding NewFolderCommand}" CommandParameter="{x:Null}" />
+            <Separator />
+            <MenuItem Header="Copiar caminho" Command="{Binding CopyPathCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Copiar caminho relativo" Command="{Binding CopyRelativePathCommand}" CommandParameter="{x:Null}" />
+            <Separator />
+            <MenuItem Header="Renomear…" InputGesture="F2" Command="{Binding RenameCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Excluir…" InputGesture="Delete" Command="{Binding DeleteCommand}" CommandParameter="{x:Null}" />
+          </ContextMenu>
+        </TreeView.ContextMenu>
+      </TreeView>
+
+      <ListBox x:Name="Found" Classes="found" ItemsSource="{Binding SearchResults}" SelectedItem="{Binding SelectedNode}"
+               IsVisible="{Binding IsSearching}" DoubleTapped="OnTreeDoubleTapped" KeyDown="OnTreeKeyDown"
+               Background="Transparent">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:FileNode">
+            <DockPanel ToolTip.Tip="{Binding FullPath}">
+              <TextBlock DockPanel.Dock="Right" Classes="mono" FontSize="11" Margin="6,0,0,0" Text="{Binding GitStatus}"
+                         Foreground="{Binding GitColor}" IsVisible="{Binding HasGitStatus}" VerticalAlignment="Center" />
+              <Path DockPanel.Dock="Left" Classes="ficon" Margin="0,0,6,0" Data="{Binding IconData}" Stroke="{Binding IconColor}" />
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{Binding NameColor}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="mono faint" FontSize="10" Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Abrir" Command="{Binding OpenCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Abrir no app padrão" Command="{Binding OpenWithSystemCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Mostrar na pasta" Command="{Binding ShowInFolderCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Anexar ao pedido do chat" Command="{Binding AttachToChatCommand}" CommandParameter="{x:Null}" />
+            <Separator />
+            <MenuItem Header="Copiar caminho" Command="{Binding CopyPathCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Copiar caminho relativo" Command="{Binding CopyRelativePathCommand}" CommandParameter="{x:Null}" />
+            <Separator />
+            <MenuItem Header="Renomear…" Command="{Binding RenameCommand}" CommandParameter="{x:Null}" />
+            <MenuItem Header="Excluir…" Command="{Binding DeleteCommand}" CommandParameter="{x:Null}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+      </ListBox>
+
+      <TextBlock Classes="faint" FontSize="12" Margin="12" TextWrapping="Wrap" Text="{Binding Message}"
+                 IsVisible="{Binding !HasRoot}" />
+    </Panel>
+  </DockPanel>
+</UserControl>

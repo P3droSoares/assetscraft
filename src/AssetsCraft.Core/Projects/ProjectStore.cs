@@ -91,6 +91,46 @@ public sealed partial class ProjectStore
         });
     }
 
+    /// <summary>
+    /// Starts a tile studio conversation: the tile's current art goes to assets/tile-original.png and the cells around
+    /// it to assets/contexto.png (both written by the caller through <paramref name="writeImages"/>).
+    /// </summary>
+    public SpriteProject CreateTileEdit(SpriteProject map, TileEditTarget target, Action<string> writeImages)
+    {
+        var label = target.TileName is { Length: > 0 } n ? n : $"tile {target.Tile}";
+        var name = target.AllCells ? $"{label} · todos" : $"{label} · {target.X},{target.Y}";
+        return Create(name, map.GameId, AssetKind.Tile, p =>
+        {
+            p.TileEdit = target;
+            p.BaseConversationId = map.Id;
+            writeImages(p.AssetsDir);
+        });
+    }
+
+    /// <summary>
+    /// Starts a conversation that redraws one sprite of the game's atlas: its current pixels go to
+    /// assets/sprite-original.png (written by the caller through <paramref name="writeImages"/>).
+    /// </summary>
+    public SpriteProject CreateGameSprite(string gameId, GameSpriteTarget target, Action<string> writeImages) =>
+        Create(target.Region, gameId, AssetKind.Sprite, p =>
+        {
+            p.GameSprite = target;
+            p.LibraryKey = "sprite:" + target.Region;
+            writeImages(p.AssetsDir);
+        });
+
+    /// <summary>A conversation opened from a library item (a game map to import, a dialogue…).</summary>
+    public SpriteProject CreateForLibrary(string gameId, AssetKind kind, string name, string libraryKey, Action<SpriteProject>? configure = null) =>
+        Create(name, gameId, kind, p =>
+        {
+            p.LibraryKey = libraryKey;
+            configure?.Invoke(p);
+        });
+
+    /// <summary>Desenvolvimento: a conversation whose Claude works in the game repository.</summary>
+    public SpriteProject CreateDev(GameProject game) =>
+        Create(null, game.Id, AssetKind.Dev, p => p.WorkDir = game.Path);
+
     /// <summary>"heroi-v3.png" → "heroi".</summary>
     public static string SpriteTitle(string file) =>
         VersionSuffix().Replace(Path.GetFileNameWithoutExtension(file), "");

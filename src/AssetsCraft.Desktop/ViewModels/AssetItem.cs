@@ -6,7 +6,7 @@ using AssetsCraft.Core.Sprites;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-/// <summary>The linear flow of an asset. Tiles skip <see cref="Animate"/>.</summary>
+/// <summary>The linear flow of an asset. Tiles and maps skip <see cref="Animate"/>.</summary>
 public enum AssetStep { Describe, Refine, Animate, Send }
 
 /// <summary>
@@ -38,11 +38,21 @@ public sealed partial class AssetItem : ObservableObject
     public IEnumerable<ConversationItem> Conversations => Animations.Prepend(Root);
 
     public bool CanAnimate => Kind == AssetKind.Sprite;
+    /// <summary>Explorador menu: the tool tab of this kind of asset.</summary>
+    public string ToolMenuLabel => Kind switch
+    {
+        AssetKind.Map => "Pintar o mapa",
+        AssetKind.Dev => "Ferramentas de desenvolvimento",
+        _ => "Editar pixels",
+    };
+
     public string KindLabel => Kind switch
     {
         AssetKind.Sprite => "Sprite",
         AssetKind.Tile => "Tiles",
+        AssetKind.Map => "Mapa",
         AssetKind.Animation => "Animação",
+        AssetKind.Dev => "Código",
         _ => AssetKinds.Get(Kind).Label,
     };
 
@@ -99,6 +109,11 @@ public sealed partial class AssetItem : ObservableObject
             : AssetStep.Describe;
 
         var version = thumbFile is null ? "" : ProjectViewModel.VersionOf(thumbFile.Name);
+        if (Kind == AssetKind.Dev)
+        {
+            StepText = $"{Project.UpdatedAt:dd/MM HH:mm}";
+            return;
+        }
         StepText = IsSent ? "no projeto"
             : Progress switch
             {

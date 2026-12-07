@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.TextFileView"
+             x:DataType="vm:TextFileDocument"
+             Background="{DynamicResource Carbon}">
+  <DockPanel>
+    <!-- path + actions -->
+    <Border DockPanel.Dock="Top" Classes="hairline-b" Padding="10,3,4,3" Background="{DynamicResource Obsidian}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="0">
+          <Button Classes="tb" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}" ToolTip.Tip="Salvar (Ctrl+S)">
+            <Path Classes="tbi" Data="M2,2 h10 l2,2 v10 h-12 z M5,2 v4 h6 v-4 M5,14 v-5 h6 v5" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ReloadCommand}" ToolTip.Tip="Recarregar do disco">
+            <Path Classes="tbi" Data="M14,8 a6,6 0 1 1 -2,-4.5 M13,1 v3 h-3" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ShowInFolderCommand}" ToolTip.Tip="Mostrar na pasta">
+            <Path Classes="tbi" Data="M1,3 h5 l2,2 h7 v9 h-14 z" />
+          </Button>
+          <Button Classes="tb" Command="{Binding OpenWithSystemCommand}" ToolTip.Tip="Abrir no app padrão">
+            <Path Classes="tbi" Data="M9,2 h5 v5 M14,2 l-7,7 M12,9 v5 h-10 v-10 h5" />
+          </Button>
+        </StackPanel>
+        <TextBlock Classes="mono faint" FontSize="11" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+
+    <!-- status line -->
+    <Border DockPanel.Dock="Bottom" Classes="hairline-t" Padding="10,3" Background="{DynamicResource Obsidian}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Classes="mono faint" FontSize="11" Text="{Binding InfoText}" />
+        <TextBlock Classes="faint" FontSize="11" Text="{Binding Status}" />
+      </DockPanel>
+    </Border>
+
+    <Panel>
+      <TextBox x:Name="Editor" Text="{Binding Text}" IsVisible="{Binding CanEdit}"
+               AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+               FontFamily="{StaticResource Mono}" FontSize="13" Padding="12,8"
+               BorderThickness="0" CornerRadius="0" Background="{DynamicResource Carbon}"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+               KeyDown="OnEditorKeyDown" />
+      <StackPanel IsVisible="{Binding !CanEdit}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="420">
+        <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding BlockedReason}" />
+        <Button Classes="primary" HorizontalAlignment="Center" Content="Abrir no app padrão" Command="{Binding OpenWithSystemCommand}" />
+      </StackPanel>
+    </Panel>
+  </DockPanel>
+</UserControl>

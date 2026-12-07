@@ -32,9 +32,10 @@ public abstract partial class MessageViewModel : ObservableObject
 public sealed class UserMessageViewModel(ChatMessage m) : MessageViewModel(m)
 {
     public IReadOnlyList<SentAttachment> Attachments { get; } =
-        (m.Attachments ?? []).Select(a => new SentAttachment(
-            Path.GetFileName(a),
-            PendingAttachment.BadgeFor(ProjectSession.ReferenceKind(a)))).ToList();
+        (m.Attachments ?? []).Select(a => a.EndsWith('/')
+            // an extracted zip is sent as its folder
+            ? new SentAttachment(Path.GetFileName(a.TrimEnd('/')) + "/", PendingAttachment.BadgeFor("pasta"))
+            : new SentAttachment(Path.GetFileName(a), PendingAttachment.BadgeFor(ProjectSession.ReferenceKind(a)))).ToList();
 
     public bool HasAttachments => Attachments.Count > 0;
 }

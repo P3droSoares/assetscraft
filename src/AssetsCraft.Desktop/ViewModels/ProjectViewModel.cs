@@ -24,6 +24,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 {
     private static readonly Dictionary<AssetKind, string[]> SuggestionsByKind = new()
     {
+        [AssetKind.Dev] = DevSuggestions,
         [AssetKind.Sprite] =
         [
             "Herói cavaleiro 32x32 em pixel art, pose idle de frente",
@@ -36,6 +37,13 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
             "Tileset de grama e terra 16x16 que encaixa nas bordas (8 tiles)",
             "Tiles de parede de masmorra em pedra 16x16",
             "4 tiles de água com bordas de areia, 16x16",
+        ],
+        [AssetKind.Map] =
+        [
+            "Vila pequena 40x30 com casas, caminho de terra, praça e um riacho, no estilo do jogo",
+            "Floresta densa 60x40 com clareiras e trilhas, usando o tileset do jogo",
+            "Interior de uma loja 14x10: piso de madeira, balcão e prateleiras",
+            "Fazenda 50x35: terra arada em canteiros, cerca, lago e grama com flores",
         ],
         [AssetKind.Animation] =
         [
@@ -152,13 +160,19 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     {
         AssetKind.Animation => "Que animação vamos fazer?",
         AssetKind.Tile => "Que tiles vamos criar?",
+        AssetKind.Map => "Que mapa vamos construir?",
+        AssetKind.Dev => "O que vamos programar?",
         _ => "Que sprite vamos criar?",
     };
     public string EmptyText => Project.Kind switch
     {
         AssetKind.Animation => "O sprite aprovado fica fixo. Descreva o movimento (andar, pular, atacar…), quantos quadros e a velocidade. " +
                                "Cada pedido acrescenta uma animação à mesma folha; ela toca ao lado, quadro a quadro.",
+        AssetKind.Dev => "O Claude trabalha direto no código do jogo: lê o projeto, implementa mecânicas, sistemas e correções, " +
+                         "e compila para conferir. Teste com “Abrir jogo” na barra lateral. Nada é commitado: você revisa pelo git.",
         AssetKind.Tile => "Descreva o terreno ou a parede, o tamanho do tile e a paleta. O Claude desenha tiles estáticos que encaixam entre si.",
+        AssetKind.Map => "Descreva o lugar (tamanho em tiles, terreno, construções, caminhos). O Claude monta os tiles e o mapa em tamanho real " +
+                         "e exporta no mesmo formato dos mapas do jogo. Depois, clique ou selecione uma área no mapa para pedir ajustes só ali.",
         _ => "Descreva o sprite (tamanho, estilo, paleta) e, se quiser, anexe ou arraste imagens para cá. " +
              "O Claude desenha a pose parada; quando gostar de uma versão, o próximo passo é animá-la aqui mesmo.",
     };
@@ -166,6 +180,8 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     {
         AssetKind.Animation => "Descreva a animação… (Enter envia, Shift+Enter quebra linha)",
         AssetKind.Tile => "Descreva os tiles… (Enter envia, Shift+Enter quebra linha)",
+        AssetKind.Map => "Descreva o mapa ou o ajuste… (Enter envia, Shift+Enter quebra linha)",
+        AssetKind.Dev => "Peça uma mecânica, sistema ou correção… (Enter envia, Shift+Enter quebra linha)",
         _ => "Descreva o sprite que você quer… (Enter envia, Shift+Enter quebra linha)",
     };
 
@@ -180,17 +196,20 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         get
         {
             if (Game is not { } g || SelectedSprite is null) return "";
+            if (IsMap) return MapSendTargetText();
             var name = IsAnimation && Project.BaseSpriteName is { } b ? TitleOf(b) : SelectedSprite.Title;
             return System.IO.Path.GetRelativePath(g.Path, ConversationFiles.SendDestination(g, Project.Kind, name)).Replace('\\', '/');
         }
     }
 
-    public string SentInfo => Project.SentVersion is { } v && Game is { } g
+    public string SentInfo => IsMap && Project.SentVersion is { } mv && Project.SentFiles.Count > 0
+        ? $"No projeto: {mv} → {Project.SentFiles.Count} {(Project.SentFiles.Count == 1 ? "arquivo" : "arquivos")}"
+        : Project.SentVersion is { } v && Game is { } g
         ? $"No projeto: {v} → {System.IO.Path.GetRelativePath(g.Path, Project.SentPath ?? "").Replace('\\', '/')}"
         : "Ainda não enviado ao projeto";
 
     /// <summary>The destination already has a PNG (another version, or edited in the game) that would be replaced.</summary>
-    public bool SendWouldReplace => Game is { } g && SelectedSprite is not null && File.Exists(System.IO.Path.Combine(g.Path, SendTarget));
+    public bool SendWouldReplace => !IsMap && Game is { } g && SelectedSprite is not null && File.Exists(System.IO.Path.Combine(g.Path, SendTarget));
 
     /// <summary>Copies the selected version's PNG into the game, asking first if it would replace a file.</summary>
     [RelayCommand]
@@ -204,6 +223,12 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         }
         // never write into the game without an explicit confirmation
         if (_flow is null) return;
+        if (IsMap)
+        {
+            if (!await _flow.ConfirmAsync($"Enviar o mapa {sprite.VersionLabel} ao jogo?", MapSendBody(game, sprite), "Enviar")) return;
+            await SendSelectedToGameAsync();
+            return;
+        }
         var target = System.IO.Path.Combine(game.Path, SendTarget);
         var ours = Project.SentPath is { } p && System.IO.Path.GetFullPath(p) == System.IO.Path.GetFullPath(target);
         var body = $"Copia o PNG da {sprite.VersionLabel} para {SendTarget} no projeto {game.Name}. ";
@@ -218,6 +243,14 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     public bool IsSentToGame => Project.SentPath is not null;
 
+    /// <summary>A newer version was sent from outside this view (e.g. "Abrir jogo"): refresh what it shows.</summary>
+    public void OnSentElsewhere()
+    {
+        RefreshFiles();
+        OnPropertyChanged(nameof(SentInfo));
+        OnPropertyChanged(nameof(IsSentToGame));
+    }
+
     /// <summary>Undo of "Enviar ao jogo", after confirmation.</summary>
     [RelayCommand]
     private async Task RemoveFromGame()
@@ -225,12 +258,26 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         if (Game is not { } game || Project.SentPath is not { } sent || _flow is null) return;
         var rel = System.IO.Path.GetRelativePath(game.Path, sent).Replace('\\', '/');
         var changed = await Task.Run(() => ConversationFiles.SentFileChanged(Project));
+        if (IsMap)
+        {
+            var files = Project.SentFiles.Select(f => System.IO.Path.GetRelativePath(game.Path, f.Path).Replace('\\', '/')).ToList();
+            var edited = await Task.Run(() => ConversationFiles.ChangedMapFiles(Project));
+            rel = files.Count == 1 ? files[0] : $"{files.Count} arquivos";
+            var mapBody = $"Apaga do projeto {game.Name}:\n" + string.Join("\n", files.Select(f => "• " + f)) +
+                          "\n\nArquivos que existiam antes do envio voltam para o lugar; pastas criadas pelo envio e vazias são removidas. " +
+                          (edited.Count > 0 ? $"Atenção: {string.Join(", ", edited.Select(System.IO.Path.GetFileName))} foi alterado no jogo depois do envio; essas alterações se perdem. " : "") +
+                          "As versões continuam aqui no app.";
+            if (!await _flow.ConfirmAsync($"Remover o mapa do jogo?", mapBody, "Remover do jogo")) return;
+        }
+        else
+        {
         var body = $"Apaga {rel} do projeto {game.Name}. " +
                    (Project.SentBackup is not null ? "O arquivo que estava lá antes do envio volta para o lugar. "
                                                    : "Pastas que ficarem vazias também são removidas. ") +
                    (changed ? "Atenção: esse PNG foi alterado no jogo depois do envio; essas alterações se perdem. " : "") +
                    "As versões continuam aqui no app.";
         if (!await _flow.ConfirmAsync($"Remover {rel} do jogo?", body, "Remover do jogo")) return;
+        }
         try
         {
             await Task.Run(() => _session.RemoveFromGame(game));
@@ -281,18 +328,34 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     /// <summary>Sprite: "Animar a v3 →" (send the static pose is secondary). Tiles/animation: send to the game.</summary>
     [RelayCommand]
-    private Task PrimaryAction() => IsSprite ? Animate() : SendToGame();
+    private Task PrimaryAction() => IsGameSprite ? SendGameSprite() : IsSprite ? Animate() : SendToGame();
+
+    /// <summary>Redraw of a sprite of the game's atlas (opened from the library): it goes back through the game's art code.</summary>
+    public bool IsGameSprite => Project.GameSprite is not null;
+    /// <summary>"Só enviar a vN parada" (copy the PNG to Content/Sprites): plain sprites only.</summary>
+    public bool ShowSecondarySend => IsSprite && !IsGameSprite;
+
+    private async Task SendGameSprite()
+    {
+        if (_flow is null || SelectedSprite is not { } sprite) return;
+        var (ok, message) = await _flow.SendGameSpriteAsync(this, sprite.FullPath);
+        if (message.Length == 0) return;
+        if (ok) { ExportError = null; ExportInfo = message; }
+        else ExportError = message;
+    }
 
     public string PrimaryActionLabel => SelectedSprite is null ? ""
+        : IsGameSprite ? $"Levar a {SelectedVersionLabel} ao jogo"
         : IsSprite ? $"Animar a {SelectedVersionLabel}  →"
         : $"Enviar a {SelectedVersionLabel} ao jogo";
 
     public string PrimaryActionHint => SelectedSprite is null ? ""
+        : Project.GameSprite is { } gs ? $"Atualiza {gs.Region} no código de arte do jogo e gera o atlas (conversa de desenvolvimento)"
         : IsSprite ? "Próximo passo. Esta versão vira a base fixa das animações."
         : SendTarget.Length > 0 ? $"Vai para {SendTarget}" : "";
 
     public string SecondarySendLabel => $"Só enviar a {SelectedVersionLabel} parada";
-    public string StepTitle => IsAnimation ? "Animações" : HasNoSprites ? "Versões" : "Versão escolhida";
+    public string StepTitle => IsMap ? (HasNoSprites ? "Mapa" : "Mapa · versão escolhida") : IsAnimation ? "Animações" : HasNoSprites ? "Versões" : "Versão escolhida";
     public IReadOnlyList<BackdropChoice> BackdropList => Backdrops;
     public IReadOnlyList<int> ZoomList => ZoomChoices;
     public IReadOnlyList<double> SpeedList => SpeedChoices;
@@ -366,6 +429,9 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PrimaryActionLabel));
         OnPropertyChanged(nameof(PrimaryActionHint));
         OnPropertyChanged(nameof(SecondarySendLabel));
+        OnPropertyChanged(nameof(MapSendTargets));
+        OnPropertyChanged(nameof(ApplyToMapLabel));
+        ApplyToMapCommand.NotifyCanExecuteChanged();
         LoadSheet();
     }
 
@@ -387,6 +453,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasGifs));
         OnPropertyChanged(nameof(HasFiles));
         OnPropertyChanged(nameof(FilesCount));
+        LoadMap();
     }
 
     [RelayCommand]
@@ -464,6 +531,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
     [NotifyCanExecuteChangedFor(nameof(NewConversationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyToMapCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -703,10 +771,12 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     private void Sync()
     {
         var snapshot = _session.Messages;
+        // tool calls stay out of the history: while Claude works a single line tells what it is doing
+        var visible = snapshot.Where(m => m.Role != ChatRole.Tool).ToList();
         var i = 0;
-        for (; i < snapshot.Count; i++)
+        for (; i < visible.Count; i++)
         {
-            var m = snapshot[i];
+            var m = visible[i];
             if (i < Messages.Count && Messages[i].Id == m.Id)
             {
                 Messages[i].Update(m);
@@ -715,9 +785,10 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
             while (Messages.Count > i) Messages.RemoveAt(Messages.Count - 1);
             Messages.Add(MessageViewModel.From(m));
         }
-        while (Messages.Count > snapshot.Count) Messages.RemoveAt(Messages.Count - 1);
+        while (Messages.Count > visible.Count) Messages.RemoveAt(Messages.Count - 1);
 
         IsBusy = _session.IsBusy;
+        UpdateWorking(snapshot);
         IsInstalling = _session.IsInstalling;
         if (_session.Model is null && !ModelLabel.Contains('·') && _session.ActiveModel is not null) RefreshModels();
         Status = _session.Status;
@@ -729,6 +800,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         if (finishedTurn || toolsDone != _toolsDone || !IsInstalling && HasNodeModules != Project.HasNodeModules)
         {
             _toolsDone = toolsDone;
+            if (IsDev) _ = RefreshDevChanges();
             var before = Sprites.FirstOrDefault()?.FullPath;
             RefreshFiles();
             var newest = Sprites.FirstOrDefault();
@@ -766,5 +838,6 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     {
         _session.Changed -= OnSessionChanged;
         _session.Renamed -= OnRenamed;
+        _workingTimer?.Stop();
     }
 }

@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.GitDiffView"
+             x:DataType="vm:GitDiffDocument">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.code">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="None" />
+      <Setter Property="Foreground" Value="{DynamicResource Mist}" />
+    </Style>
+    <Style Selector="TextBlock.ln">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource Ash}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Border.del"><Setter Property="Background" Value="#1FD70015" /></Style>
+    <Style Selector="Border.add"><Setter Property="Background" Value="#1F248A3D" /></Style>
+    <Style Selector="Border.pad"><Setter Property="Background" Value="#06000000" /></Style>
+    <Style Selector="ListBox.diff ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="19" />
+    </Style>
+    <Style Selector="ListBox.diff ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#140071E3" />
+    </Style>
+    <Style Selector="ListBox.diff ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#06000000" />
+    </Style>
+    <Style Selector="Button.seg">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Graphite}" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.seg.on">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AcidLime}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Background="{DynamicResource Carbon}">
+    <!-- header: path, mode, navigation -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Obsidian}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,0,1" Padding="8,4">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Classes="faint" FontSize="11" Text="{Binding Summary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <Button Classes="tb" Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Alteração anterior (Alt+↑)">
+            <Path Classes="tbi" Data="M8,13 v-10 M4,7 l4,-4 l4,4" />
+          </Button>
+          <Button Classes="tb" Command="{Binding NextChangeCommand}" ToolTip.Tip="Próxima alteração (Alt+↓)">
+            <Path Classes="tbi" Data="M8,3 v10 M4,9 l4,4 l4,-4" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="seg" Classes.on="{Binding IsInline}" Content="Embutido" Command="{Binding SetInlineCommand}" CommandParameter="1" />
+          <Button Classes="seg" Classes.on="{Binding IsSideBySide}" Content="Lado a lado" Command="{Binding SetInlineCommand}" CommandParameter="0" Margin="-1,0,0,0" />
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding OpenFileCommand}" ToolTip.Tip="Abrir o arquivo">
+            <Path Classes="tbi" Data="M3,1 h7 l3,3 v11 h-10 z" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ReloadCommand}" ToolTip.Tip="Atualizar">
+            <Path Classes="tbi" Data="M14,8 a6,6 0 1 1 -2,-4.5 M13,1 v3 h-3" />
+          </Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Path Classes="tbi" Data="M2,1 h5 v14 h-5 z M9,1 h5 v14 h-5 z" />
+          <TextBlock Text="{Binding FilePath}" FontSize="12" Foreground="{DynamicResource Paper}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Arc Classes="spinner" Width="11" Height="11" IsVisible="{Binding IsLoading}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- side labels -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,1,*" IsVisible="{Binding IsSideBySide}" Background="{DynamicResource Obsidian}">
+      <Border Grid.Column="0" Padding="10,3" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,0,1">
+        <TextBlock Classes="faint" FontSize="11" Text="{Binding LeftLabel}" />
+      </Border>
+      <Border Grid.Column="1" Background="{DynamicResource Graphite}" />
+      <Border Grid.Column="2" Padding="10,3" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,0,1">
+        <TextBlock Classes="faint" FontSize="11" Text="{Binding RightLabel}" />
+      </Border>
+    </Grid>
+
+    <Panel>
+      <TextBlock Classes="faint" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
+                 Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+      <!-- side by side -->
+      <ListBox x:Name="SideList" Classes="diff" ItemsSource="{Binding Rows}" Background="Transparent" IsVisible="{Binding IsSideBySide}"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:DiffRow">
+            <Grid ColumnDefinitions="52,*,1,52,*">
+              <Border Grid.Column="0" Grid.ColumnSpan="2" Classes.del="{Binding LeftRemoved}" Classes.pad="{Binding LeftEmpty}" />
+              <TextBlock Grid.Column="0" Classes="ln" Text="{Binding LeftNoText}" />
+              <TextBlock Grid.Column="1" Classes="code" Text="{Binding LeftText}" ClipToBounds="True" />
+              <Border Grid.Column="2" Background="{DynamicResource Graphite}" />
+              <Border Grid.Column="3" Grid.ColumnSpan="2" Classes.add="{Binding RightAdded}" Classes.pad="{Binding RightEmpty}" />
+              <TextBlock Grid.Column="3" Classes="ln" Text="{Binding RightNoText}" />
+              <TextBlock Grid.Column="4" Classes="code" Text="{Binding RightText}" ClipToBounds="True" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- inline -->
+      <ListBox x:Name="InlineList" Classes="diff" ItemsSource="{Binding InlineRows}" Background="Transparent" IsVisible="{Binding IsInline}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:InlineDiffRow">
+            <Grid ColumnDefinitions="48,48,18,*">
+              <Border Grid.ColumnSpan="4" Classes.del="{Binding IsRemoved}" Classes.add="{Binding IsAdded}" />
+              <TextBlock Grid.Column="0" Classes="ln" Text="{Binding OldNoText}" />
+              <TextBlock Grid.Column="1" Classes="ln" Text="{Binding NewNoText}" />
+              <TextBlock Grid.Column="2" Classes="code" Text="{Binding Sign}" Foreground="{DynamicResource Fog}" />
+              <TextBlock Grid.Column="3" Classes="code" Text="{Binding Text}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Panel>
+  </DockPanel>
+</UserControl>

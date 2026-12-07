@@ -31,7 +31,7 @@
         <TextBlock x:Name="InfoText" Classes="mono faint" FontSize="12" VerticalAlignment="Center" />
       </StackPanel>
     </DockPanel>
-    <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource Graphite}" BorderThickness="1">
+    <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{DynamicResource Graphite}" BorderThickness="1">
       <views:SpriteCanvas x:Name="Canvas" />
     </Border>
   </DockPanel>

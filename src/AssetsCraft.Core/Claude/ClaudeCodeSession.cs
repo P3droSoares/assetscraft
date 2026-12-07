@@ -167,6 +167,7 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
         var psi = CommandResolver.Create(_options.ExecutablePath, BuildArguments(), _workingDirectory);
         psi.RedirectStandardInput = true;
         psi.StandardInputEncoding = new UTF8Encoding(false);
+        foreach (var (k, v) in _options.Environment) psi.Environment[k] = v;
 
         var process = ChildProcesses.Start(psi);
         process.ErrorDataReceived += (_, e) =>

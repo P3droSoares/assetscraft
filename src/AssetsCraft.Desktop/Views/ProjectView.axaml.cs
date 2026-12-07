@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -22,18 +23,60 @@ public partial class ProjectView : UserControl
         // Files dropped anywhere (chat or result panel) become attachments of the next message.
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
         AddHandler(DragDrop.DropEvent, OnDropReference);
+
+        // right click on a map cell: edit the tile (studio), paint with it, quote it
+        MapView.CellMenuRequested += (canvas, x, y, at) =>
+        {
+            if (_vm is not null) MapCellMenu.Show(canvas, _vm, x, y, at);
+        };
     }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_vm is not null) _vm.MessagesUpdated -= ScrollToEnd;
+        if (_vm is not null)
+        {
+            _vm.MessagesUpdated -= ScrollToEnd;
+            _vm.RequestComposerFocus = null;
+        }
         _vm = DataContext as ProjectViewModel;
         if (_vm is not null)
         {
             _vm.MessagesUpdated += ScrollToEnd;
+            _vm.RequestComposerFocus = () =>
+            {
+                InputBox.Focus();
+                InputBox.CaretIndex = InputBox.Text?.Length ?? 0;
+            };
             ScrollToEnd();
         }
+        // docked panes: maps need room (the map is the document, the chat a tool pane); otherwise the chat is the
+        // document and the versions / repository pane sits beside it. Each kind remembers its own layout.
+        ConfigureDock();
+        if (_vm?.IsDev == true) _vm.RefreshDevChangesCommand.Execute(null);
+    }
+
+    /// <summary>Only the chat (inside the Desenvolvimento tab, where the agent's chat is the document).</summary>
+    public static readonly StyledProperty<bool> ChatOnlyProperty = AvaloniaProperty.Register<ProjectView, bool>(nameof(ChatOnly));
+
+    public bool ChatOnly
+    {
+        get => GetValue(ChatOnlyProperty);
+        set => SetValue(ChatOnlyProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ChatOnlyProperty) ConfigureDock();
+    }
+
+    private void ConfigureDock()
+    {
+        if (ChatOnly) Dock.Configure("project-chat", "chat", ["chat"]);
+        else if (_vm?.IsMap == true) Dock.Configure("project-map", "map", ["chat", "map"]);
+        else if (_vm?.IsDev == true) Dock.Configure("project-dev", "chat", ["chat", "dev"]);
+        else if (_vm is not null) Dock.Configure("project-asset", "chat", ["chat", "versions"]);
     }
 
     private void ScrollToEnd()
@@ -47,6 +90,14 @@ public partial class ProjectView : UserControl
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)
     {
+        // Ctrl+V / Shift+Insert: a print or copied files become attachments; plain text pastes as usual
+        if (_vm is not null && (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
+                                e.Key == Key.Insert && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+        {
+            e.Handled = true;
+            _ = PasteAsync();
+            return;
+        }
         // Enter sends; Shift+Enter inserts a line break (handled by the TextBox itself)
         if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _vm is not null)
         {
@@ -56,6 +107,44 @@ public partial class ProjectView : UserControl
     }
 
     private Window? Owner => TopLevel.GetTopLevel(this) as Window;
+
+    private async Task PasteAsync()
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null || _vm is null) { InputBox.Paste(); return; }
+        try
+        {
+            // files copied in the file manager
+            if (await clipboard.TryGetFilesAsync() is { Length: > 0 } items)
+            {
+                var paths = items.Select(i => i.TryGetLocalPath()).OfType<string>().Where(File.Exists).ToList();
+                if (paths.Count > 0)
+                {
+                    _vm.AddAttachments(paths);
+                    return;
+                }
+            }
+            // an image (print screen, copied from a browser or an editor): saved as PNG and attached
+            if (await clipboard.TryGetBitmapAsync() is { } bitmap)
+            {
+                using (bitmap)
+                {
+                    var dir = Path.Combine(Path.GetTempPath(), "assetscraft-paste");
+                    Directory.CreateDirectory(dir);
+                    var file = Path.Combine(dir, $"print-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+                    for (var i = 2; File.Exists(file); i++) file = Path.Combine(dir, $"print-{DateTime.Now:yyyyMMdd-HHmmss}-{i}.png");
+                    bitmap.Save(file);
+                    _vm.AddAttachments([file]);
+                }
+                return;
+            }
+        }
+        catch
+        {
+            // clipboard formats vary per platform: fall back to a normal text paste
+        }
+        InputBox.Paste();
+    }
 
     private async void OnDeleteSpriteClick(object? sender, RoutedEventArgs e)
     {
@@ -113,11 +202,11 @@ public partial class ProjectView : UserControl
             AllowMultiple = true,
             FileTypeFilter =
             [
-                new FilePickerFileType("Imagem, sprite, vídeo, PDF ou texto")
+                new FilePickerFileType("Imagem, sprite, vídeo, PDF, texto ou pasta zipada")
                 {
                     Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.svg", "*.aseprite", "*.ase",
                                 "*.mp4", "*.mov", "*.webm", "*.mkv", "*.avi", "*.m4v",
-                                "*.pdf", "*.txt", "*.md", "*.json", "*.csv"],
+                                "*.pdf", "*.txt", "*.md", "*.json", "*.csv", "*.zip"],
                 },
                 FilePickerFileTypes.All,
             ],
@@ -145,6 +234,26 @@ public partial class ProjectView : UserControl
         });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } dest) return;
         await _vm.ExportSelectedAsync(dest, withGifs: true);
+    }
+
+    private async void OnMapPreview(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.Map is not { } map || _vm.SelectedSprite is not { } version || Owner is not { } owner) return;
+        await new MapWindow(_vm, $"{version.Title} · {version.VersionLabel}").ShowDialog(owner);
+    }
+
+    /// <summary>Map PNG + every file in the game's format into a folder.</summary>
+    private async void OnExportMap(object? sender, RoutedEventArgs e)
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null || _vm?.SelectedSprite is null) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = $"Exportar o mapa “{_vm.SuggestedExportName}” para a pasta…",
+            AllowMultiple = false,
+        });
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } dest) return;
+        await _vm.ExportMapFilesAsync(dest);
     }
 
     private async void OnPreview(object? sender, RoutedEventArgs e)

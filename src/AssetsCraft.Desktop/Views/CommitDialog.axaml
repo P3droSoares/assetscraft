@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+        xmlns:views="using:AssetsCraft.Desktop.Views"
+        x:Class="AssetsCraft.Desktop.Views.CommitDialog"
+        x:DataType="views:CommitDialogViewModel"
+        Width="620" Height="560" MinWidth="460" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Carbon}" Title="Commit">
+  <Border BorderBrush="{DynamicResource Graphite}" BorderThickness="0,1,0,0" Padding="20">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
+        <TextBlock Classes="title" Text="Commit" />
+        <TextBlock Classes="faint" FontSize="12" Text="{Binding Header}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+
+      <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,12,0,0">
+        <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding Result}" Classes="faint" Classes.error="{Binding ResultIsError}"
+                   IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Arc Classes="spinner" Width="12" Height="12" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+          <Button Content="Cancelar" Click="OnCancel" IsCancel="True" />
+          <Button Content="Commit" Command="{Binding CommitCommand}" CommandParameter="0" />
+          <Button Classes="solid" Content="Commit e Push" Command="{Binding CommitCommand}" CommandParameter="1" />
+        </StackPanel>
+      </StackPanel>
+
+      <TextBox DockPanel.Dock="Top" Text="{Binding Message}" AcceptsReturn="True" TextWrapping="Wrap" Height="84"
+               Watermark="Mensagem do commit (o que mudou e por quê)" x:Name="MessageBox" />
+
+      <DockPanel DockPanel.Dock="Top" Margin="0,12,0,6">
+        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding AllChecked}" FontSize="12" Content="Todos" />
+        <TextBlock Classes="faint" FontSize="12" Text="{Binding CountText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+      </DockPanel>
+
+      <Border BorderBrush="{DynamicResource Graphite}" BorderThickness="1">
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Changes}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DevChangeItem">
+                <DockPanel Margin="8,2" ToolTip.Tip="{Binding Tip}">
+                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" MinHeight="0" Padding="4,0" />
+                  <TextBlock DockPanel.Dock="Left" Classes="mono" FontSize="11" Width="16" Text="{Binding Letter}" VerticalAlignment="Center"
+                             Foreground="{DynamicResource AcidLime}" />
+                  <TextBlock FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding FileName}" Foreground="{DynamicResource Mist}" />
+                    <Run Text="  " />
+                    <Run Text="{Binding Folder}" Foreground="{DynamicResource Ash}" FontSize="11" />
+                  </TextBlock>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+    </DockPanel>
+  </Border>
+</Window>

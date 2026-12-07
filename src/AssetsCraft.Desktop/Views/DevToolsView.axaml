@@ -1,0 +1,201 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             xmlns:views="using:AssetsCraft.Desktop.Views"
+             x:Class="AssetsCraft.Desktop.Views.DevToolsView"
+             x:DataType="vm:DevToolsDocument">
+  <UserControl.Styles>
+    <Style Selector="ListBox.flat ListBoxItem">
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.flat ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.diff ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.diff ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.diff ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBlock.dl">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Mist}" />
+      <Setter Property="Padding" Value="10,0" />
+    </Style>
+    <Style Selector="TextBlock.dl.add"><Setter Property="Foreground" Value="#248A3D" /></Style>
+    <Style Selector="TextBlock.dl.del"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TextBlock.dl.hunk"><Setter Property="Foreground" Value="{DynamicResource Fog}" /></Style>
+    <Style Selector="TextBlock.dl.meta"><Setter Property="Foreground" Value="{DynamicResource Ash}" /></Style>
+    <Style Selector="Border.dlb.add"><Setter Property="Background" Value="#14248A3D" /></Style>
+    <Style Selector="Border.dlb.del"><Setter Property="Background" Value="#10D70015" /></Style>
+    <Style Selector="TextBlock.letter"><Setter Property="Foreground" Value="#B25000" /></Style>
+    <Style Selector="TextBlock.letter.added"><Setter Property="Foreground" Value="#248A3D" /></Style>
+    <Style Selector="TextBlock.letter.deleted"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TextBlock.msg.err"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TextBlock.issue.err"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TextBlock.issue"><Setter Property="Foreground" Value="#B25000" /></Style>
+    <Style Selector="TabControl.bottom TabItem">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="Border.hdr">
+      <Setter Property="Background" Value="{DynamicResource Obsidian}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Graphite}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Height" Value="28" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Background="{DynamicResource Carbon}">
+    <!-- ======================= toolbar ======================= -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Obsidian}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,0,1" Padding="6,3">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Classes="msg faint" FontSize="11" Classes.err="{Binding MessageIsError}" Text="{Binding Message}"
+                   MaxWidth="360" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" ToolTip.Tip="{Binding Message}" />
+        <StackPanel Orientation="Horizontal" Spacing="1" ClipToBounds="True">
+          <Path Classes="tbi" Margin="4,0" Data="M2,2 h12 v9 h-7 l-3,3 v-3 h-2 z" />
+          <ComboBox ItemsSource="{Binding Conversations}" SelectedItem="{Binding ActiveConversation}" MinWidth="220" MaxWidth="320" FontSize="12"
+                    Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Conversa com o agente (cada uma tem o seu contexto)"
+                    PlaceholderText="Nenhuma conversa">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:AssetItem">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Classes="tb" Command="{Binding NewDevConversationCommand}" ToolTip.Tip="Nova conversa com o agente (contexto limpo)">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Path Classes="tbi" Width="12" Height="12" Data="M8,2 v12 M2,8 h12" />
+              <TextBlock Text="Nova conversa" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tb" Command="{Binding Chat.StopCommand}" IsEnabled="{Binding HasChat}" ToolTip.Tip="Parar o agente (Esc)">
+            <Path Classes="tbi" Data="M8,1 a7,7 0 1 0 0.01,0 M5,5 h6 v6 h-6 z" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding BuildCommand}" ToolTip.Tip="Compilar o jogo (dotnet build)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Classes="tbi" Data="M2,13 l6,-6 M9,2 l5,5 l-3,3 l-5,-5 z M1,15 l3,-3" IsVisible="{Binding !IsBuilding}" />
+              <Arc Classes="spinner" Width="11" Height="11" IsVisible="{Binding IsBuilding}" />
+              <TextBlock Text="Compilar" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tb" Command="{Binding CancelBuildCommand}" IsVisible="{Binding IsBuilding}" ToolTip.Tip="Cancelar a compilação">
+            <Border Width="9" Height="9" CornerRadius="1" Background="{DynamicResource Mist}" />
+          </Button>
+          <Button Classes="tb run" Command="{Binding Owner.RunGameCommand}" ToolTip.Tip="Compilar e (re)abrir o jogo (F5)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Width="9" Height="10" Stretch="Uniform" Fill="{DynamicResource AcidLime}" Data="M0,0 L9,5 L0,10 Z" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Owner.RunGameLabel}" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tb" Command="{Binding Owner.StopGameCommand}" ToolTip.Tip="Parar o jogo (Shift+F5)">
+            <Border Width="10" Height="10" CornerRadius="1" Background="{DynamicResource CoralRed}" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding ShowGitChangesCommand}" ToolTip.Tip="Alterações do Git (commit, push, branches)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Classes="tbi" Data="M4,1 v14 M4,4 a2,2 0 1 0 0.01,0 M12,6 a2,2 0 1 0 0.01,0 M12,10 c0,3 -8,2 -8,5" />
+              <TextBlock Text="Alterações do Git" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tb" Command="{Binding OpenRepoFolderCommand}" ToolTip.Tip="Abrir a pasta do jogo">
+            <Path Classes="tbi" Data="M1,3 h5 l2,2 h7 v9 h-14 z" />
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <views:DockHost x:Name="Dock">
+      <!-- ======================= the agent: chat in the middle ======================= -->
+      <views:DockPane PaneId="agent" Title="Agente">
+        <Panel>
+          <ContentControl Content="{Binding Chat}" IsVisible="{Binding HasChat}">
+            <ContentControl.DataTemplates>
+              <DataTemplate DataType="vm:ProjectViewModel">
+                <views:ProjectView ChatOnly="True" />
+              </DataTemplate>
+            </ContentControl.DataTemplates>
+          </ContentControl>
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="460" IsVisible="{Binding HasNoChat}">
+            <TextBlock Classes="heading" Text="Programe o jogo com o agente" HorizontalAlignment="Center" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="O agente lê e edita o código do jogo e compila para conferir. Ele não faz commit: revise em Alterações do Git." />
+            <Button Classes="primary" HorizontalAlignment="Center" Content="Nova conversa" Command="{Binding NewDevConversationCommand}" />
+          </StackPanel>
+        </Panel>
+      </views:DockPane>
+
+      <!-- ======================= conversations ======================= -->
+      <views:DockPane PaneId="conversations" Title="Conversas" DefaultSide="Left" DefaultSize="230">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="hdr">
+            <Button Classes="tb" FontSize="11" HorizontalAlignment="Left" Content="+ Nova conversa" Command="{Binding NewDevConversationCommand}" />
+          </Border>
+          <ListBox Classes="flat" ItemsSource="{Binding Conversations}" SelectedItem="{Binding ActiveConversation}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:AssetItem">
+                <StackPanel Spacing="1" Margin="0,3">
+                  <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="faint" FontSize="10" Text="{Binding StepText}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </views:DockPane>
+
+      <!-- ======================= build output + error list ======================= -->
+      <views:DockPane PaneId="output" Title="Saída" DefaultSide="Bottom" DefaultSize="210">
+        <TabControl Classes="bottom" Padding="0" Background="{DynamicResource Carbon}">
+        <TabItem Header="Saída da compilação · Lista de Erros">
+          <Grid ColumnDefinitions="*,4,380">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="faint" FontSize="11" Margin="10,4" Text="{Binding BuildSummary}"
+                         Classes.error="{Binding BuildFailed}" />
+              <TextBox Text="{Binding BuildOutput, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                       FontFamily="{StaticResource Mono}" FontSize="11" BorderThickness="0" CornerRadius="0"
+                       x:Name="BuildOutputBox" />
+            </DockPanel>
+            <GridSplitter Grid.Column="1" Classes="dock" ResizeDirection="Columns" />
+            <DockPanel Grid.Column="2">
+              <Border DockPanel.Dock="Top" Classes="hdr">
+                <TextBlock Text="Erros e avisos" FontSize="12" Foreground="{DynamicResource Fog}" VerticalAlignment="Center" />
+              </Border>
+              <Panel>
+                <TextBlock Classes="faint" FontSize="11" Margin="10" Text="Nenhum." IsVisible="{Binding !HasBuildIssues}" />
+                <ListBox Classes="flat" ItemsSource="{Binding BuildIssues}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BuildIssue">
+                      <Button Classes="text" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              Command="{Binding $parent[UserControl].((vm:DevToolsDocument)DataContext).OpenIssueCommand}" CommandParameter="{Binding}"
+                              ToolTip.Tip="{Binding File}">
+                        <StackPanel Spacing="1">
+                          <TextBlock FontSize="11">
+                            <Run Text="{Binding Code}" Foreground="#B25000" />
+                            <Run Text="  " />
+                            <Run Text="{Binding Location}" Foreground="{DynamicResource Fog}" />
+                          </TextBlock>
+                          <TextBlock FontSize="11" Foreground="{DynamicResource Mist}" Text="{Binding Message}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Panel>
+            </DockPanel>
+          </Grid>
+        </TabItem>
+
+        </TabControl>
+      </views:DockPane>
+    </views:DockHost>
+  </DockPanel>
+</UserControl>

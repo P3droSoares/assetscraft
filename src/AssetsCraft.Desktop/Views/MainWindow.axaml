@@ -5,81 +5,524 @@
         xmlns:core="using:AssetsCraft.Core.Projects"
         x:Class="AssetsCraft.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="AssetsCraft"
+        Title="Tecelume"
         Icon="avares://AssetsCraft/Assets/icon.png"
         Width="1440" Height="880" MinWidth="960" MinHeight="620"
         WindowStartupLocation="CenterScreen">
 
-  <Grid ColumnDefinitions="260,*">
-    <!-- ======================= sidebar ======================= -->
-    <Border Grid.Column="0" Background="{StaticResource Carbon}" BorderBrush="{StaticResource Graphite}" BorderThickness="0,0,1,0">
-      <DockPanel>
-        <!-- logo -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="16,18,16,20">
-          <Border Width="20" Height="20" CornerRadius="5" Background="{StaticResource Paper}">
-            <Path Data="M 4 4 h 5 v 5 h -5 z M 11 4 h 5 v 5 h -5 z M 4 11 h 5 v 5 h -5 z M 13 13 h 3 v 3 h -3 z" Fill="{StaticResource Void}" />
-          </Border>
-          <TextBlock Classes="logo" Text="AssetsCraft" VerticalAlignment="Center" />
-        </StackPanel>
-
-        <!-- linked game project -->
-        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="12,0,12,14">
-          <TextBlock Classes="label-strong" Text="Projeto do jogo" Margin="6,0,0,0" />
-          <DockPanel>
-          <Button DockPanel.Dock="Right" Margin="6,0,0,0" Padding="9,0" VerticalAlignment="Stretch"
-                  Command="{Binding OpenGameSettingsCommand}" IsEnabled="{Binding HasGame}"
-                  ToolTip.Tip="Configurações do projeto (paleta de cores)">
-            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource Mist}"
-                  Data="M8,0 L9.2,0 L9.6,2 C10.2,2.2 10.8,2.5 11.3,2.9 L13.2,2.1 L14.1,3 L13.3,4.9 C13.7,5.4 14,6 14.2,6.6 L16.2,7 L16.2,8.2 L14.2,8.6 C14,9.2 13.7,9.8 13.3,10.3 L14.1,12.2 L13.2,13.1 L11.3,12.3 C10.8,12.7 10.2,13 9.6,13.2 L9.2,15.2 L8,15.2 L7.6,13.2 C7,13 6.4,12.7 5.9,12.3 L4,13.1 L3.1,12.2 L3.9,10.3 C3.5,9.8 3.2,9.2 3,8.6 L1,8.2 L1,7 L3,6.6 C3.2,6 3.5,5.4 3.9,4.9 L3.1,3 L4,2.1 L5.9,2.9 C6.4,2.5 7,2.2 7.6,2 Z M8.6,5.1 A2.5,2.5 0 1 0 8.6,10.1 A2.5,2.5 0 1 0 8.6,5.1 Z" />
-          </Button>
-          <Button x:Name="GameButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,8"
-                  ToolTip.Tip="{Binding GameInfo}">
-            <DockPanel>
-              <Path DockPanel.Dock="Right" Width="8" Height="5" Stretch="Uniform" Stroke="{StaticResource Fog}" StrokeThickness="1.3"
-                    Data="M0,0 L4,4 L8,0" VerticalAlignment="Center" Margin="8,0,0,0" />
-              <StackPanel Spacing="1">
-                <TextBlock Text="{Binding GameName}" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Paper}" />
-                <TextBlock Classes="mono faint" FontSize="10" Text="{Binding GameInfo}" TextTrimming="CharacterEllipsis"
-                           IsVisible="{Binding HasGame}" />
-                <TextBlock Classes="faint" FontSize="11" Text="clique para vincular" IsVisible="{Binding HasNoGame}" />
+  <DockPanel>
+    <!-- ======================= menu bar + toolbar (estilo Visual Studio) ======================= -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Void}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,0,1">
+      <StackPanel>
+        <DockPanel>
+        <!-- project name, as Visual Studio shows the solution next to the menu -->
+        <Button x:Name="GameButton" DockPanel.Dock="Right" Classes="project-badge" Margin="8,3,8,3"
+                ToolTip.Tip="{Binding GameInfo}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Width="12" Height="12" Stretch="Uniform" Stroke="{DynamicResource AcidLime}" StrokeThickness="1.3" VerticalAlignment="Center"
+                  Data="M1,3 h5 l2,2 h7 v9 h-14 z" />
+            <TextBlock Text="{Binding GameName}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                       MaxWidth="260" TextTrimming="CharacterEllipsis" />
+            <Path Width="7" Height="4" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.2" VerticalAlignment="Center"
+                  Data="M0,0 L4,4 L8,0" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="picker">
+              <StackPanel Spacing="2" Width="300">
+                <TextBlock Classes="label-strong" Text="Projetos do jogo" Margin="8,4,8,4" />
+                <ItemsControl ItemsSource="{Binding Games}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="core:GameProject">
+                      <Button Classes="pick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnGamePicked">
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource Mist}" />
+                          <TextBlock Classes="mono" Text="{Binding Path}" FontSize="10" Foreground="{DynamicResource Ash}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Separator Margin="0,4" />
+                <Button Classes="pick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsVisible="{Binding HasGamePalette}"
+                        Command="{Binding OpenGameSettingsCommand}" ToolTip.Tip="Tudo deste projeto usa só esta paleta. Clique para mudar.">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource AcidLime}" VerticalAlignment="Center" />
+                    <TextBlock FontSize="12" Text="{Binding PaletteInfo}" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="pick" HorizontalAlignment="Stretch" Content="Configurações do projeto…" Command="{Binding OpenGameSettingsCommand}"
+                        IsVisible="{Binding HasGame}" />
+                <Button Classes="pick" HorizontalAlignment="Stretch" Content="Vincular projeto…" Click="OnLinkGame" />
+                <Button Classes="pick" HorizontalAlignment="Stretch" Content="Desvincular este projeto" Click="OnUnlinkGame"
+                        IsVisible="{Binding HasGame}" />
               </StackPanel>
-            </DockPanel>
-            <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="picker">
-                <StackPanel Spacing="2" Width="280">
-                  <ItemsControl ItemsSource="{Binding Games}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="core:GameProject">
-                        <Button Classes="pick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnGamePicked">
-                          <StackPanel Spacing="1">
-                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Mist}" />
-                            <TextBlock Classes="mono" Text="{Binding Path}" FontSize="10" Foreground="{StaticResource Ash}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                        </Button>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <Separator Margin="0,4" />
-                  <Button Classes="pick" HorizontalAlignment="Stretch" Content="Vincular projeto…" Click="OnLinkGame" />
-                  <Button Classes="pick" HorizontalAlignment="Stretch" Content="Desvincular este projeto" Click="OnUnlinkGame"
-                          IsVisible="{Binding HasGame}" />
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Menu Classes="main" x:Name="MainMenu">
+          <MenuItem Header="_Arquivo">
+            <MenuItem Header="_Novo">
+              <MenuItem Header="Sprite" InputGesture="Ctrl+N" Command="{Binding NewKindCommand}" CommandParameter="Sprite" IsEnabled="{Binding HasGame}" />
+              <MenuItem Header="Mapa" InputGesture="Ctrl+Shift+M" Command="{Binding NewKindCommand}" CommandParameter="Map" IsEnabled="{Binding HasGame}" />
+              <Separator />
+              <MenuItem Header="Conversa de código" InputGesture="Ctrl+Shift+N" Command="{Binding NewDevCommand}" />
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="_Vincular projeto do jogo…" Command="{Binding LinkGameCommand}" />
+            <MenuItem x:Name="RecentGamesMenu" Header="Projetos _recentes" />
+            <MenuItem Header="Desvincular projeto…" Command="{Binding UnlinkGameCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Configurações do projeto…" Command="{Binding OpenGameSettingsCommand}" IsEnabled="{Binding HasGame}" />
+            <Separator />
+            <MenuItem Header="Abrir _arquivo…" InputGesture="Ctrl+Shift+O" Click="OnOpenFileMenu" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Fechar aba" InputGesture="Ctrl+W" Command="{Binding CloseDocumentCommand}" IsEnabled="{Binding HasDocuments}" />
+            <MenuItem Header="Fechar todas as abas" Command="{Binding CloseAllDocumentsCommand}" IsEnabled="{Binding HasDocuments}" />
+            <Separator />
+            <MenuItem Header="Abrir pasta do _jogo" InputGesture="Ctrl+O" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Abrir pasta da conversa" Command="{Binding OpenConversationFolderCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Abrir pasta de dados do app" Command="{Binding OpenDataFolderCommand}" />
+            <Separator />
+            <MenuItem Header="_Sair" InputGesture="Ctrl+Q" Command="{Binding ExitCommand}" />
+          </MenuItem>
+
+          <MenuItem Header="_Editar">
+            <MenuItem Header="Desfazer pintura" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoPaintCommand}" IsEnabled="{Binding IsMapConv}" />
+            <Separator />
+            <MenuItem Header="_Renomear" InputGesture="F2" Command="{Binding RenameSelectedCommand}" IsEnabled="{Binding HasSelectedAsset}" />
+            <MenuItem Header="E_xcluir…" Command="{Binding DeleteAssetCommand}" IsEnabled="{Binding HasSelectedAsset}" />
+            <Separator />
+            <MenuItem Header="_Buscar na lista" InputGesture="Ctrl+K" Command="{Binding FocusSearchCommand}" />
+            <MenuItem Header="Limpar busca" Command="{Binding ClearSearchCommand}" />
+          </MenuItem>
+
+          <MenuItem Header="E_xibir">
+            <MenuItem Header="_Assets" InputGesture="Ctrl+1" Command="{Binding ShowSectionCommand}" CommandParameter="0"
+                      ToggleType="Radio" IsChecked="{Binding IsAssetSection, Mode=OneWay}" />
+            <MenuItem Header="_Desenvolvimento" InputGesture="Ctrl+2" Command="{Binding ShowSectionCommand}" CommandParameter="1"
+                      ToggleType="Radio" IsChecked="{Binding IsDevSection, Mode=OneWay}" />
+            <Separator />
+            <MenuItem Header="Próxima aba" InputGesture="Ctrl+Tab" Command="{Binding StepDocumentCommand}" CommandParameter="1" />
+            <MenuItem Header="Aba anterior" InputGesture="Ctrl+Shift+Tab" Command="{Binding StepDocumentCommand}" CommandParameter="-1" />
+            <MenuItem Header="Próximo da lista" InputGesture="Ctrl+PageDown" Command="{Binding StepAssetCommand}" CommandParameter="1" />
+            <MenuItem Header="Anterior da lista" InputGesture="Ctrl+PageUp" Command="{Binding StepAssetCommand}" CommandParameter="-1" />
+            <Separator />
+            <MenuItem Header="Lista de a_ssets" InputGesture="Ctrl+B" Command="{Binding ToggleSidebarCommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding IsSidebarVisible, Mode=OneWay}" />
+            <MenuItem Header="Barra de _ferramentas" Command="{Binding ToggleToolbarCommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding IsToolbarVisible, Mode=OneWay}" />
+            <MenuItem Header="_Arquivos" InputGesture="Ctrl+Alt+L" Command="{Binding ShowFilesPaneCommand}" />
+            <MenuItem Header="Alterações do Git" InputGesture="Ctrl+0" Command="{Binding ShowGitChangesPaneCommand}" />
+            <MenuItem Header="Painel da direita" Command="{Binding TogglePaneCommand}" CommandParameter="main:files"
+                      ToggleType="CheckBox" IsChecked="{Binding IsFilesPaneVisible, Mode=OneWay}" />
+            <MenuItem Header="Painel lateral do asset" Command="{Binding ToggleSidePaneCommand}" IsEnabled="{Binding HasConv}"
+                      ToggleType="CheckBox" IsChecked="{Binding IsSidePaneVisible, Mode=OneWay}" />
+            <MenuItem Header="Mostrar todos os painéis" Command="{Binding ShowAllPanesCommand}" />
+            <MenuItem Header="Redefinir layout" Command="{Binding ResetLayoutCommand}" />
+            <Separator />
+            <MenuItem Header="Aparê_ncia">
+              <MenuItem x:Name="ThemeLightItem" Header="Claro" ToggleType="Radio" GroupName="theme" Click="OnThemeLight" />
+              <MenuItem x:Name="ThemeDarkItem" Header="Escuro" ToggleType="Radio" GroupName="theme" Click="OnThemeDark" />
+              <MenuItem x:Name="ThemeSystemItem" Header="Automático (sistema)" ToggleType="Radio" GroupName="theme" Click="OnThemeSystem" />
+              <Separator />
+              <MenuItem Header="Alternar claro / escuro" InputGesture="Ctrl+Shift+L" Click="OnToggleTheme" />
+            </MenuItem>
+            <MenuItem Header="_Tela cheia" InputGesture="F11" Command="{Binding ToggleFullScreenCommand}" />
+            <Separator />
+            <MenuItem Header="Atualizar arquivos" InputGesture="Ctrl+R" Command="{Binding Conv.RefreshFilesCommand}" IsEnabled="{Binding HasConv}" />
+          </MenuItem>
+
+          <MenuItem Header="_Git">
+            <MenuItem Header="Alterações do _Git" InputGesture="Ctrl+0" Command="{Binding ShowGitChangesPaneCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="_Repositório Git" Command="{Binding OpenGitRepositoryTabCommand}" IsEnabled="{Binding HasGame}" />
+            <Separator />
+            <MenuItem Header="_Commit…" InputGesture="Ctrl+Alt+C" Command="{Binding CommitChangesCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="_Sincronizar (Pull e Push)" Command="{Binding SyncCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="_Push" Command="{Binding PushCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="P_ull" Command="{Binding PullCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="_Fetch" Command="{Binding FetchCommand}" IsEnabled="{Binding HasGame}" />
+            <Separator />
+            <MenuItem Header="Ferramentas de _desenvolvimento" InputGesture="Ctrl+Alt+D" Command="{Binding OpenDevToolsTabCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Alterações (git diff)" Command="{Binding ShowGitDiffCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Histórico (gitk)" Command="{Binding OpenGitToolCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Atualizar arquivos alterados" Command="{Binding Conv.RefreshDevChangesCommand}" IsEnabled="{Binding IsDevConv}" />
+            <Separator />
+            <MenuItem Header="Abrir repositório" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Terminal no repositório" InputGesture="Ctrl+OemTilde" Command="{Binding OpenTerminalCommand}" IsEnabled="{Binding HasGame}" />
+          </MenuItem>
+
+          <MenuItem Header="_Projeto">
+            <MenuItem Header="Enviar ao jogo" InputGesture="Ctrl+Shift+E" Command="{Binding Conv.SendToGameCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Remover do jogo…" Command="{Binding Conv.RemoveFromGameCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Animar versão escolhida" Command="{Binding Conv.AnimateCommand}" IsEnabled="{Binding HasConv}" />
+            <Separator />
+            <MenuItem Header="Editar pi_xels da versão" InputGesture="Ctrl+E" Command="{Binding OpenPixelEditorForCurrentCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="_Pintar o mapa" InputGesture="P" Command="{Binding OpenMapPainterForCurrentCommand}" IsEnabled="{Binding IsMapConv}" />
+            <Separator />
+            <MenuItem Header="Abrir versão no app padrão" Command="{Binding Conv.OpenSpriteExternallyCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Mostrar versão na pasta" Command="{Binding Conv.ShowInFolderCommand}" IsEnabled="{Binding HasConv}" />
+            <Separator />
+            <MenuItem Header="Integrar mapa assado…" Command="{Binding IntegrateBakedCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Cancelar integração" Command="{Binding CancelIntegrateCommand}" />
+            <MenuItem Header="Log da integração" Command="{Binding OpenIntegrateLogCommand}" IsEnabled="{Binding HasIntegrateLog}" />
+            <Separator />
+            <MenuItem Header="Configurações do projeto…" Command="{Binding OpenGameSettingsCommand}" IsEnabled="{Binding HasGame}" />
+          </MenuItem>
+
+          <MenuItem Header="_Depurar">
+            <MenuItem Header="{Binding RunGameLabel}" InputGesture="F5" Command="{Binding RunGameCommand}" />
+            <MenuItem Header="Parar o jogo" InputGesture="Shift+F5" Command="{Binding StopGameCommand}" />
+            <Separator />
+            <MenuItem Header="Log da compilação e do jogo" Command="{Binding OpenGameLogCommand}" IsEnabled="{Binding HasGameLog}" />
+          </MenuItem>
+
+          <MenuItem Header="_Claude">
+            <MenuItem Header="Parar o Claude" InputGesture="Escape" Command="{Binding Conv.StopCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Nova sessão (limpa o contexto)" Command="{Binding Conv.NewConversationCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Instalar dependências" Command="{Binding Conv.InstallDependenciesCommand}" IsEnabled="{Binding HasConv}" />
+            <Separator />
+            <MenuItem Header="Atualizar uso do Claude" Command="{Binding Usage.RefreshCommand}" />
+          </MenuItem>
+
+          <MenuItem Header="_Mapa" IsEnabled="{Binding IsMapConv}">
+            <MenuItem Header="Abrir a _pintura (paleta, ferramentas, camadas)" InputGesture="P" Command="{Binding OpenMapPainterForCurrentCommand}" />
+            <MenuItem Header="Editor de _colisão" Command="{Binding Conv.OpenToolCommand}" CommandParameter="collision" />
+            <MenuItem Header="Mostrar colisão no mapa" ToggleType="CheckBox" IsChecked="{Binding Conv.ShowCollision}" />
+            <Separator />
+            <MenuItem Header="Lápis" InputGesture="B" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Pencil" />
+            <MenuItem Header="Retângulo" InputGesture="R" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Rect" />
+            <MenuItem Header="Balde" InputGesture="F" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Fill" />
+            <MenuItem Header="Borracha" InputGesture="E" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Eraser" />
+            <MenuItem Header="Conta-gotas" InputGesture="I" Command="{Binding Conv.SetPaintToolCommand}" CommandParameter="Picker" />
+            <Separator />
+            <MenuItem Header="Desfazer pintura" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoPaintCommand}" />
+            <MenuItem Header="Descartar pintura" Command="{Binding Conv.DiscardPaintCommand}" />
+            <MenuItem Header="Aplicar pintura" InputGesture="Ctrl+S" Command="{Binding Conv.ApplyPaintCommand}" />
+            <Separator />
+            <MenuItem Header="Usar seleção no pedido" Command="{Binding Conv.UseMapSelectionCommand}" />
+            <MenuItem Header="Limpar seleção" Command="{Binding Conv.ClearMapSelectionCommand}" />
+          </MenuItem>
+
+          <MenuItem Header="_Ferramentas">
+            <MenuItem Header="Ferramentas de desenvolvimento" InputGesture="Ctrl+Alt+D" Command="{Binding OpenDevToolsTabCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Editor de pixels (sprite/tile)" InputGesture="Ctrl+E" Command="{Binding OpenPixelEditorForCurrentCommand}" IsEnabled="{Binding HasConv}" />
+            <MenuItem Header="Pintura de mapa" Command="{Binding OpenMapPainterForCurrentCommand}" IsEnabled="{Binding IsMapConv}" />
+            <MenuItem Header="Editor de colisão do mapa" Command="{Binding Conv.OpenToolCommand}" CommandParameter="collision" IsEnabled="{Binding IsMapConv}" />
+            <Separator />
+            <MenuItem Header="Terminal na pasta do jogo" InputGesture="Ctrl+OemTilde" Command="{Binding OpenTerminalCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Abrir jogo no editor (VS Code)" Command="{Binding OpenEditorCommand}" IsEnabled="{Binding HasGame}" />
+            <MenuItem Header="Abrir pasta do jogo" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding HasGame}" />
+          </MenuItem>
+
+          <MenuItem Header="_Ajuda">
+            <MenuItem Header="Atalhos de teclado" InputGesture="F1" Command="{Binding ShowShortcutsCommand}" />
+            <Separator />
+            <MenuItem Header="Sobre o Tecelume" Command="{Binding ShowAboutCommand}" />
+          </MenuItem>
+        </Menu>
+        </DockPanel>
+
+        <!-- toolbar: macOS-style unified toolbar, related actions grouped in capsules -->
+        <Border Padding="10,6,10,8" IsVisible="{Binding IsToolbarVisible}">
+          <DockPanel>
+            <TextBox DockPanel.Dock="Right" x:Name="SearchBox" Classes="search" Width="240" Watermark="Buscar (Ctrl+K)"
+                     Text="{Binding AssetFilter}" KeyDown="OnSearchKeyDown" />
+            <StackPanel Orientation="Horizontal" Spacing="0">
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="Lista de assets (Ctrl+B)">
+                  <Path Classes="tbi" Data="M3.5,2.5 h9 a2.5,2.5 0 0 1 2.5,2.5 v6 a2.5,2.5 0 0 1 -2.5,2.5 h-9 a2.5,2.5 0 0 1 -2.5,-2.5 v-6 a2.5,2.5 0 0 1 2.5,-2.5 z M6,2.5 v11" />
+                </Button>
                 </StackPanel>
-              </Flyout>
-            </Button.Flyout>
-          </Button>
+              </Border>
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding NewKindCommand}" CommandParameter="Sprite" IsEnabled="{Binding HasGame}" ToolTip.Tip="Novo sprite (Ctrl+N)">
+                  <Path Classes="tbi" Data="M4.5,1.5 h4.5 l3.5,3.5 v7.5 a2,2 0 0 1 -2,2 h-6 a2,2 0 0 1 -2,-2 v-9 a2,2 0 0 1 2,-2 z M8,6.5 v5 M5.5,9 h5" />
+                </Button>
+                <Button Classes="tb" Command="{Binding NewKindCommand}" CommandParameter="Map" IsEnabled="{Binding HasGame}" ToolTip.Tip="Novo mapa (Ctrl+Shift+M)">
+                  <Path Classes="tbi" Data="M1.5,4 l4.5,-2 l4,2 l4.5,-2 v10 l-4.5,2 l-4,-2 l-4.5,2 z M6,2 v10 M10,4 v10" />
+                </Button>
+                <Button Classes="tb" Command="{Binding NewDevCommand}" ToolTip.Tip="Nova conversa de código (Ctrl+Shift+N)">
+                  <Path Classes="tbi" Data="M5.5,4.5 l-3.5,3.5 l3.5,3.5 M10.5,4.5 l3.5,3.5 l-3.5,3.5 M9,2.5 l-2,11" />
+                </Button>
+                </StackPanel>
+              </Border>
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding Conv.UndoPaintCommand}" IsEnabled="{Binding IsMapConv}" ToolTip.Tip="Desfazer pintura (Ctrl+Z)">
+                  <Path Classes="tbi" Data="M5.5,3 l-3,3 l3,3 M2.5,6 h7 a3.5,3.5 0 0 1 0,7 h-3" />
+                </Button>
+                <Button Classes="tb" Command="{Binding Conv.RefreshFilesCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Atualizar arquivos (Ctrl+R)">
+                  <Path Classes="tbi" Data="M13,8 a5,5 0 1 1 -1.5,-3.6 M12,1.8 v2.8 h-2.8" />
+                </Button>
+                </StackPanel>
+              </Border>
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding OpenMapPainterForCurrentCommand}" IsEnabled="{Binding IsMapConv}" ToolTip.Tip="Pintar o mapa (P)">
+                  <Path Classes="tbi" Data="M13.5,2.5 l-6.5,6.5 M7,9 l-1.5,-1.5 M7.5,8.5 a2.5,2.5 0 0 0 -3.5,0 c-1,1 -0.5,2.5 -2.5,4.5 c2.5,0.5 4.5,0.5 5.5,-0.5 a2.5,2.5 0 0 0 0.5,-3.5" />
+                </Button>
+                <Button Classes="tb" Command="{Binding OpenPixelEditorForCurrentCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Editor de pixels (Ctrl+E)">
+                  <Path Classes="tbi" Data="M2,2 h3.5 v3.5 h-3.5 z M6.25,2 h3.5 v3.5 h-3.5 z M10.5,6.25 h3.5 v3.5 h-3.5 z M2,10.5 h3.5 v3.5 h-3.5 z M6.25,6.25 h3.5 v3.5 h-3.5 z" />
+                </Button>
+                <Button Classes="tb" Command="{Binding OpenDevToolsTabCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Ferramentas de desenvolvimento (Ctrl+Alt+D)">
+                  <Path Classes="tbi" Data="M10.5,1.8 a3.5,3.5 0 0 0 -3.3,4.6 l-5.2,5.2 a1.4,1.4 0 0 0 2,2 l5.2,-5.2 a3.5,3.5 0 0 0 4.6,-3.3 l-2,2 l-2,-0.4 l-0.4,-2 z" />
+                </Button>
+                <Button Classes="tb" Command="{Binding TogglePaneCommand}" CommandParameter="main:files" ToolTip.Tip="Arquivos (Ctrl+Alt+L)">
+                  <Path Classes="tbi" Data="M4.5,1.5 h4.5 l3.5,3.5 v7.5 a2,2 0 0 1 -2,2 h-6 a2,2 0 0 1 -2,-2 v-9 a2,2 0 0 1 2,-2 z M9,1.5 v3.5 h3.5 M5.5,8.5 h5 M5.5,11 h3.5" />
+                </Button>
+                </StackPanel>
+              </Border>
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Abrir pasta do jogo (Ctrl+O)">
+                  <Path Classes="tbi" Data="M1.5,4.5 a1.5,1.5 0 0 1 1.5,-1.5 h3 l1.5,1.5 h5.5 a1.5,1.5 0 0 1 1.5,1.5 v6 a1.5,1.5 0 0 1 -1.5,1.5 h-10 a1.5,1.5 0 0 1 -1.5,-1.5 z" />
+                </Button>
+                <Button Classes="tb" Command="{Binding OpenTerminalCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Terminal na pasta do jogo (Ctrl+`)">
+                  <Path Classes="tbi" Data="M3,2.5 h10 a1.5,1.5 0 0 1 1.5,1.5 v8 a1.5,1.5 0 0 1 -1.5,1.5 h-10 a1.5,1.5 0 0 1 -1.5,-1.5 v-8 a1.5,1.5 0 0 1 1.5,-1.5 z M4.5,6 l2,2 l-2,2 M8,10.5 h3.5" />
+                </Button>
+                <Button Classes="tb" Command="{Binding OpenEditorCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Abrir o jogo no editor">
+                  <Path Classes="tbi" Data="M10.5,2.5 l3,3 l-8,8 h-3 v-3 z M9,4 l3,3" />
+                </Button>
+                <Button Classes="tb" Command="{Binding ShowGitDiffCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Alterações no git (diff)">
+                  <Path Classes="tbi" Data="M4.5,2 v12 M4.5,2 m-1.75,1.75 a1.75,1.75 0 1 0 3.5,0 a1.75,1.75 0 1 0 -3.5,0 M11.5,4 m-1.75,0 a1.75,1.75 0 1 0 3.5,0 a1.75,1.75 0 1 0 -3.5,0 M11.5,5.75 c0,4 -7,3 -7,7" />
+                </Button>
+                <Button Classes="tb" Command="{Binding ShowGitChangesPaneCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Alterações do Git (Ctrl+0)">
+                  <Path Classes="tbi" Data="M8,5.5 a2.5,2.5 0 1 0 0.01,0 M1.5,8 h4 M10.5,8 h4" />
+                </Button>
+                </StackPanel>
+              </Border>
+              <ListBox Classes="segmented" ItemsSource="{Binding SectionList}" SelectedIndex="{Binding SectionIndex}"
+                       IsEnabled="{Binding HasGame}" ToolTip.Tip="Seção (Ctrl+1 / Ctrl+2)" Margin="0,0,8,0">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+              </ListBox>
+              <Button Classes="runpill" Command="{Binding RunGameCommand}" ToolTip.Tip="{Binding RunGameTip}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Width="9" Height="10" Stretch="Uniform" Data="M1.2,0.2 L8.6,4.3 Q9.6,5 8.6,5.7 L1.2,9.8 Q0,10.4 0,9.1 L0,0.9 Q0,-0.4 1.2,0.2 Z"
+                        VerticalAlignment="Center" IsVisible="{Binding !IsGameBuilding}" />
+                  <Arc Classes="spinner" Width="11" Height="11" Stroke="{DynamicResource White}" IsVisible="{Binding IsGameBuilding}" />
+                  <TextBlock Text="{Binding RunGameLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding StopGameCommand}" ToolTip.Tip="Parar o jogo (Shift+F5)">
+                  <Border Width="10" Height="10" CornerRadius="2.5" Background="{DynamicResource Glyph}" />
+                </Button>
+                <Button Classes="tb" Command="{Binding IntegrateBakedCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="{Binding IntegrateTip}">
+                  <Path Classes="tbi" Data="M2.5,2.5 h4 v4 h-4 z M9.5,2.5 h4 v4 h-4 z M2.5,9.5 h4 v4 h-4 z M11.5,9.5 v4 M9.5,11.5 h4" />
+                </Button>
+                <Button Classes="tb" Command="{Binding Conv.SendToGameCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Enviar ao jogo (Ctrl+Shift+E)">
+                  <Path Classes="tbi" Data="M14.5,1.5 l-13,5.5 l5.5,2 l2,5.5 z M7,9 l7.5,-7.5" />
+                </Button>
+                <Button Classes="tb" Command="{Binding Conv.StopCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Parar o Claude (Esc)">
+                  <Path Classes="tbi" Data="M8,1.5 a6.5,6.5 0 1 0 0.01,0 M6,6 h4 v4 h-4 z" />
+                </Button>
+                </StackPanel>
+              </Border>
+              <Border Classes="tbgroup">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button Classes="tb" Command="{Binding OpenGameSettingsCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="Configurações do projeto">
+                  <Path Classes="tbi" Data="M2,4.5 h6 M11.5,4.5 h2.5 M2,11.5 h2.5 M8,11.5 h6 M9.75,2.75 a1.75,1.75 0 1 0 0.01,0 M6.25,9.75 a1.75,1.75 0 1 0 0.01,0" />
+                </Button>
+                <Button Classes="tb" Click="OnToggleTheme" ToolTip.Tip="Alternar tema claro / escuro">
+                  <Panel Width="16" Height="16">
+                    <Path Classes="tbi" Data="M8,1.5 a6.5,6.5 0 1 1 -0.01,0" />
+                    <Path Data="M8,1.5 a6.5,6.5 0 0 0 0,13 z" Fill="{DynamicResource Glyph}" Width="16" Height="16" Stretch="None" />
+                  </Panel>
+                </Button>
+                <Button Classes="tb" Command="{Binding ShowShortcutsCommand}" ToolTip.Tip="Atalhos de teclado (F1)">
+                  <Path Classes="tbi" Data="M8,1.5 a6.5,6.5 0 1 0 0.01,0 M6.2,6.2 a1.9,1.9 0 1 1 2.6,1.8 c-0.6,0.3 -0.8,0.7 -0.8,1.3 v0.4 M8,11.6 v0.1" />
+                </Button>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </DockPanel>
-          <Button Classes="text" HorizontalAlignment="Left" Padding="6,2" Margin="0,-2,0,0" IsVisible="{Binding HasGamePalette}"
-                  Command="{Binding OpenGameSettingsCommand}" ToolTip.Tip="Tudo deste projeto usa só esta paleta. Clique para mudar.">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Border Width="8" Height="8" CornerRadius="2" Background="{StaticResource AcidLime}" VerticalAlignment="Center" />
-              <TextBlock Classes="faint" FontSize="11" Text="{Binding PaletteInfo}" />
+        </Border>
+      </StackPanel>
+    </Border>
+
+  <!-- ======================= status bar: branch, changes, game, Claude… ======================= -->
+  <views:StatusBarView DockPanel.Dock="Bottom" DataContext="{Binding StatusBar}" />
+
+  <views:DockHost x:Name="MainDock">
+
+    <!-- ======================= content ======================= -->
+    <views:DockPane PaneId="content" ShowHeader="False">
+    <DockPanel>
+      <!-- ============ document tabs (Visual Studio style) ============ -->
+      <Border DockPanel.Dock="Top" Classes="tabstrip" IsVisible="{Binding HasDocuments}">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Documents}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DocumentViewModel">
+                <Border Classes="doctab" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding ToolTip}"
+                        PointerPressed="OnTabPressed" PointerReleased="OnTabReleased">
+                  <Border.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Fechar" InputGesture="Ctrl+W"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseDocumentCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Fechar as outras"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseOtherDocumentsCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Fechar todas"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseAllDocumentsCommand}" />
+                    </ContextMenu>
+                  </Border.ContextMenu>
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="tabicon" Data="{Binding IconData}" />
+                    <TextBlock Text="{Binding TabTitle}" FontSize="12" VerticalAlignment="Center" MaxWidth="240" TextTrimming="CharacterEllipsis" />
+                    <Button Classes="tabclose" ToolTip.Tip="Fechar (Ctrl+W)"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseDocumentCommand}" CommandParameter="{Binding}">
+                      <Path Width="8" Height="8" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.4" Data="M0,0 L8,8 M8,0 L0,8" />
+                    </Button>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+    <Panel>
+      <!-- 1st run: the whole flow at a glance, starting with the only thing needed -->
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="22" MaxWidth="520"
+                  IsVisible="{Binding HasNoGame}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="heading" Text="Crie os assets do seu jogo conversando" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Você descreve, o Claude desenha pixel a pixel e o PNG vai direto para a pasta do jogo. O caminho é sempre o mesmo:" />
+        </StackPanel>
+        <StackPanel Spacing="14">
+          <DockPanel>
+            <Border Classes="num" DockPanel.Dock="Left" Margin="0,0,12,0"><TextBlock Text="1" /></Border>
+            <StackPanel Spacing="2">
+              <TextBlock Text="Vincule o projeto do jogo" Foreground="{DynamicResource Paper}" />
+              <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Text="A pasta do jogo, por exemplo a do .csproj MonoGame. O app só copia PNGs para Content/." />
+            </StackPanel>
+          </DockPanel>
+          <DockPanel>
+            <Border Classes="num" DockPanel.Dock="Left" Margin="0,0,12,0"><TextBlock Text="2" /></Border>
+            <StackPanel Spacing="2">
+              <TextBlock Text="Descreva e refine" Foreground="{DynamicResource Mist}" />
+              <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Text="Cada ajuste vira uma nova versão; as antigas continuam salvas." />
+            </StackPanel>
+          </DockPanel>
+          <DockPanel>
+            <Border Classes="num" DockPanel.Dock="Left" Margin="0,0,12,0"><TextBlock Text="3" /></Border>
+            <StackPanel Spacing="2">
+              <TextBlock Text="Anime e envie ao jogo" Foreground="{DynamicResource Mist}" />
+              <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Text="Gostou de uma versão? Anime ali mesmo e envie com um clique." />
+            </StackPanel>
+          </DockPanel>
+        </StackPanel>
+        <Button Classes="primary" Content="Vincular projeto do jogo…" HorizontalAlignment="Left" Command="{Binding LinkGameCommand}" />
+      </StackPanel>
+
+      <!-- Desenvolvimento, no conversation yet -->
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16" MaxWidth="520" IsVisible="{Binding ShowDevWelcome}">
+        <TextBlock Classes="heading" Text="Programe o jogo conversando" HorizontalAlignment="Center" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
+                   Text="{Binding GameName, StringFormat='O Claude trabalha direto no código de {0}: mecânicas, sistemas, telas e correções. Ele compila para conferir; você testa com Abrir jogo e revisa pelo git.'}" />
+        <Button Classes="primary" HorizontalAlignment="Center" Content="Nova conversa de código" Command="{Binding NewDevCommand}" />
+      </StackPanel>
+
+      <!-- game linked, nothing created yet -->
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18" IsVisible="{Binding ShowWelcome}">
+        <StackPanel Spacing="6" HorizontalAlignment="Center">
+          <TextBlock Classes="heading" Text="O que vamos criar?" HorizontalAlignment="Center" />
+          <TextBlock Classes="muted" Text="{Binding GameName, StringFormat='Para {0}. Você pode criar outros depois pelo “+ Novo asset”.'}"
+                     HorizontalAlignment="Center" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding NewChoices}" HorizontalAlignment="Center">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NewAssetChoice">
+              <Button Classes="choice" Margin="6" IsEnabled="{Binding IsAvailable}"
+                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).NewAssetCommand}"
+                      CommandParameter="{Binding}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding Label}" FontSize="14" Foreground="{DynamicResource Paper}" />
+                  <TextBlock Text="{Binding Hint}" FontSize="12" Foreground="{DynamicResource Fog}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <ContentControl Content="{Binding ActiveDocument}">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:AssetDocument">
+            <views:AssetView DataContext="{Binding Asset}" />
+          </DataTemplate>
+          <DataTemplate DataType="vm:MapPaintDocument">
+            <views:MapPaintView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:GitDiffDocument">
+            <views:GitDiffView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:GitRepositoryDocument">
+            <views:GitRepositoryView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:DevToolsDocument">
+            <views:DevToolsView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:PixelEditorDocument">
+            <views:PixelEditorView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:TextFileDocument">
+            <views:TextFileView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:ImageFileDocument">
+            <views:ImageFileView />
+          </DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+    </Panel>
+    </DockPanel>
+    </views:DockPane>
+
+    <!-- ======================= files of the project (Solution Explorer style) ======================= -->
+    <views:DockPane PaneId="files" Title="{Binding RightPaneTitle}" DefaultSide="Right" DefaultSize="300">
+      <!-- tool windows grouped with tabs at the bottom, as Solution Explorer / Git Changes in Visual Studio -->
+      <DockPanel>
+        <Border DockPanel.Dock="Bottom" Classes="toolwin-tabs">
+          <ListBox Classes="toolwin" SelectedIndex="{Binding RightPaneTab}" ItemsSource="{Binding RightPaneTabs}">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontSize="12" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <Panel>
+        <DockPanel Margin="0,8,0,0" IsVisible="{Binding IsAssetsTab}">
+          <ListBox DockPanel.Dock="Top" Classes="chips" Margin="8,0,8,8" ItemsSource="{Binding SectionList}" SelectedIndex="{Binding SectionIndex}"
+                 IsVisible="{Binding HasGame}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontSize="12" /></DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+          <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="8,0,8,12">
+          <Button Classes="pill-white" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  IsVisible="{Binding IsDevSection}" IsEnabled="{Binding HasGame}" Command="{Binding NewDevCommand}"
+                  ToolTip.Tip="Uma conversa para programar o jogo; o nome sai do seu primeiro pedido">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="+" FontSize="15" Margin="0,-2,0,0" />
+              <TextBlock Text="Nova conversa" />
             </StackPanel>
           </Button>
-        </StackPanel>
-
-        <!-- one button to start anything: the type is chosen here, not by switching sections -->
-        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="12,0,12,16">
           <Button x:Name="NewButton" Classes="pill-white" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  IsVisible="{Binding IsAssetSection}"
                   IsEnabled="{Binding HasGame}" ToolTip.Tip="Escolha o tipo; o nome sai do seu primeiro pedido">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="+" FontSize="15" Margin="0,-2,0,0" />
@@ -93,8 +536,8 @@
                       <Button Classes="pick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                               IsEnabled="{Binding IsAvailable}" Click="OnNewPicked">
                         <StackPanel Spacing="1">
-                          <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{StaticResource Mist}" />
-                          <TextBlock Text="{Binding Hint}" FontSize="11" Foreground="{StaticResource Ash}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource Mist}" />
+                          <TextBlock Text="{Binding Hint}" FontSize="11" Foreground="{DynamicResource Ash}" TextWrapping="Wrap" />
                         </StackPanel>
                       </Button>
                     </DataTemplate>
@@ -104,62 +547,26 @@
             </Button.Flyout>
           </Button>
           <Border Classes="notice" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock FontSize="12" Foreground="{StaticResource Mist}" Text="{Binding Error}" TextWrapping="Wrap" />
+            <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding Error}" TextWrapping="Wrap" />
           </Border>
         </StackPanel>
-
-        <!-- ============ usage limits ============ -->
-        <Border DockPanel.Dock="Bottom" Classes="hairline-t" Padding="16,12,12,14">
-          <StackPanel Spacing="10" DataContext="{Binding Usage}" x:DataType="vm:UsageViewModel">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Classes="text" Padding="4,0" Command="{Binding RefreshCommand}"
-                      ToolTip.Tip="Atualizar limites (não consome uso)">
-                <Panel>
-                  <TextBlock Text="↻" FontSize="13" Foreground="{StaticResource Fog}" IsVisible="{Binding !IsRefreshing}" />
-                  <Arc Classes="spinner" Width="10" Height="10" IsVisible="{Binding IsRefreshing}" />
-                </Panel>
-              </Button>
-              <TextBlock Classes="label-strong" Text="Uso do Claude" VerticalAlignment="Center" />
-            </DockPanel>
-
-            <ItemsControl ItemsSource="{Binding Rows}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:UsageRow">
-                  <StackPanel Spacing="4" Margin="0,0,0,10">
-                    <DockPanel>
-                      <TextBlock DockPanel.Dock="Right" Classes="mono usage-pct" FontSize="11" Text="{Binding PercentText}"
-                                 Classes.hot="{Binding IsHigh}" />
-                      <TextBlock FontSize="12" Text="{Binding Label}" Foreground="{StaticResource Mist}" TextTrimming="CharacterEllipsis" />
-                    </DockPanel>
-                    <ProgressBar Classes="usage" Classes.hot="{Binding IsHigh}" Minimum="0" Maximum="100" Value="{Binding Percent}" />
-                    <TextBlock Classes="faint" FontSize="11" Text="{Binding ResetText}" />
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Lendo limites…"
-                       IsVisible="{Binding !HasRows}" />
-            <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="{Binding Error}"
-                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <TextBlock Classes="faint" FontSize="10" Text="{Binding UpdatedText}" Margin="0,-6,0,0" />
-          </StackPanel>
-        </Border>
-
-        <Border DockPanel.Dock="Bottom" Classes="hairline-t" Padding="16,10" IsVisible="{Binding IsDeleting}">
+          <Border DockPanel.Dock="Bottom" Classes="hairline-t" Padding="16,10" IsVisible="{Binding IsDeleting}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Arc Classes="spinner" />
             <TextBlock Classes="muted" FontSize="12" Text="Excluindo asset…" />
           </StackPanel>
         </Border>
-
-        <!-- assets of the game: one row per sprite/tileset, with how far along it is -->
-        <DockPanel DockPanel.Dock="Top" Margin="18,0,16,6" IsVisible="{Binding HasAssets}">
+          <Panel>
+          <!-- Assets: the game's content library, by type -->
+          <views:LibraryView DataContext="{Binding Library}" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsAssetSection}" />
+          <!-- Desenvolvimento: the code conversations -->
+          <DockPanel IsVisible="{Binding IsDevSection}">
+          <DockPanel DockPanel.Dock="Top" Margin="14,0,12,6" IsVisible="{Binding HasAssets}">
           <TextBlock DockPanel.Dock="Right" Classes="mono faint" FontSize="10" Text="{Binding TotalSizeText}"
                      ToolTip.Tip="Espaço ocupado pelos assets deste projeto" />
-          <TextBlock Classes="label-strong" Text="Assets do jogo" />
+          <TextBlock Classes="label-strong" Text="{Binding ListTitle}" />
         </DockPanel>
-        <ListBox Classes="nav" ItemsSource="{Binding Assets}" SelectedItem="{Binding SelectedAsset}" Margin="8,0">
+          <ListBox Classes="nav" ItemsSource="{Binding Assets}" SelectedItem="{Binding SelectedAsset}" Margin="4,0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:AssetItem">
               <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent">
@@ -175,12 +582,15 @@
                 <Button Grid.Column="2" Classes="text row-action" Padding="6,4" VerticalAlignment="Center"
                         ToolTip.Tip="Opções do asset">
                   <StackPanel Orientation="Horizontal" Spacing="2.5">
-                    <Ellipse Width="3" Height="3" Fill="{StaticResource Fog}" />
-                    <Ellipse Width="3" Height="3" Fill="{StaticResource Fog}" />
-                    <Ellipse Width="3" Height="3" Fill="{StaticResource Fog}" />
+                    <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                    <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                    <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
                   </StackPanel>
                   <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                      <MenuItem Header="Abrir" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenAssetTabCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="{Binding ToolMenuLabel}" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenAssetToolCommand}" CommandParameter="{Binding}" />
+                      <Separator />
                       <MenuItem Header="Renomear" Command="{Binding RenameCommand}" />
                       <Separator />
                       <MenuItem Header="Excluir asset…" Command="{Binding DeleteCommand}" />
@@ -205,78 +615,14 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+          </DockPanel>
+          </Panel>
+        </DockPanel>
+          <views:FileExplorerView DataContext="{Binding Files}" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsFilesTab}" />
+          <views:GitChangesView DataContext="{Binding GitChanges}" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsGitTab}" />
+        </Panel>
       </DockPanel>
-    </Border>
-
-    <!-- ======================= content ======================= -->
-    <Panel Grid.Column="1">
-      <!-- 1st run: the whole flow at a glance, starting with the only thing needed -->
-      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="22" MaxWidth="520"
-                  IsVisible="{Binding HasNoGame}">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="heading" Text="Crie os assets do seu jogo conversando" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Você descreve, o Claude desenha pixel a pixel e o PNG vai direto para a pasta do jogo. O caminho é sempre o mesmo:" />
-        </StackPanel>
-        <StackPanel Spacing="14">
-          <DockPanel>
-            <Border Classes="num" DockPanel.Dock="Left" Margin="0,0,12,0"><TextBlock Text="1" /></Border>
-            <StackPanel Spacing="2">
-              <TextBlock Text="Vincule o projeto do jogo" Foreground="{StaticResource Paper}" />
-              <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Text="A pasta do jogo, por exemplo a do .csproj MonoGame. O app só copia PNGs para Content/." />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel>
-            <Border Classes="num" DockPanel.Dock="Left" Margin="0,0,12,0"><TextBlock Text="2" /></Border>
-            <StackPanel Spacing="2">
-              <TextBlock Text="Descreva e refine" Foreground="{StaticResource Mist}" />
-              <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Text="Cada ajuste vira uma nova versão; as antigas continuam salvas." />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel>
-            <Border Classes="num" DockPanel.Dock="Left" Margin="0,0,12,0"><TextBlock Text="3" /></Border>
-            <StackPanel Spacing="2">
-              <TextBlock Text="Anime e envie ao jogo" Foreground="{StaticResource Mist}" />
-              <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Text="Gostou de uma versão? Anime ali mesmo e envie com um clique." />
-            </StackPanel>
-          </DockPanel>
-        </StackPanel>
-        <Button Classes="primary" Content="Vincular projeto do jogo…" HorizontalAlignment="Left" Command="{Binding LinkGameCommand}" />
-      </StackPanel>
-
-      <!-- game linked, nothing created yet -->
-      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18" IsVisible="{Binding ShowWelcome}">
-        <StackPanel Spacing="6" HorizontalAlignment="Center">
-          <TextBlock Classes="heading" Text="O que vamos criar?" HorizontalAlignment="Center" />
-          <TextBlock Classes="muted" Text="{Binding GameName, StringFormat='Para {0}. Você pode criar outros depois pelo “+ Novo asset”.'}"
-                     HorizontalAlignment="Center" />
-        </StackPanel>
-        <ItemsControl ItemsSource="{Binding NewChoices}" HorizontalAlignment="Center">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:NewAssetChoice">
-              <Button Classes="choice" Margin="6" IsEnabled="{Binding IsAvailable}"
-                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).NewAssetCommand}"
-                      CommandParameter="{Binding}">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="{Binding Label}" FontSize="14" Foreground="{StaticResource Paper}" />
-                  <TextBlock Text="{Binding Hint}" FontSize="12" Foreground="{StaticResource Fog}" TextWrapping="Wrap" />
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-
-      <ContentControl Content="{Binding Current}" Margin="16">
-        <ContentControl.DataTemplates>
-          <DataTemplate DataType="vm:AssetViewModel">
-            <views:AssetView />
-          </DataTemplate>
-        </ContentControl.DataTemplates>
-      </ContentControl>
-    </Panel>
-  </Grid>
+    </views:DockPane>
+  </views:DockHost>
+  </DockPanel>
 </Window>

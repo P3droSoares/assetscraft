@@ -31,6 +31,9 @@ public sealed class ClaudeCodeOptions
     /// Empty = Claude Code default (user + project + local).</summary>
     public string? SettingSources { get; set; } = "project,local";
 
+    /// <summary>Extra environment variables for the CLI (and the commands it runs).</summary>
+    public Dictionary<string, string> Environment { get; set; } = [];
+
     /// <summary>Any extra raw CLI arguments.</summary>
     public List<string> ExtraArgs { get; set; } = [];
 
@@ -45,5 +48,6 @@ public sealed class ClaudeCodeOptions
         AppendSystemPrompt = string.Join("\n\n", new[] { AppendSystemPrompt, extra }.Where(s => !string.IsNullOrWhiteSpace(s))),
         SettingSources = SettingSources,
         ExtraArgs = [.. ExtraArgs],
+        Environment = new Dictionary<string, string>(Environment),
     };
 }

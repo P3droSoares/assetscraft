@@ -38,7 +38,7 @@ public sealed partial class PendingAttachment : ObservableObject
     private bool _useAsMaterial;
 
     public string UseLabel => UseAsMaterial ? "usar no sprite" : "só inspiração";
-    public bool CanBeMaterial => Kind is "imagem" or "arquivo";
+    public bool CanBeMaterial => Kind is "imagem" or "arquivo" or "pasta zipada";
 
     private async Task LoadThumbnailAsync()
     {
@@ -64,6 +64,8 @@ public sealed partial class PendingAttachment : ObservableObject
         "áudio" => "AUD",
         "pdf" => "PDF",
         "texto" => "TXT",
+        "pasta zipada" => "ZIP",
+        "pasta" => "PASTA",
         _ => "ARQ",
     };
 

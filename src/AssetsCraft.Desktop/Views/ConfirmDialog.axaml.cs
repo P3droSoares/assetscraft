@@ -17,6 +17,17 @@ public partial class ConfirmDialog : Window
     public static Task<bool> AskAsync(Window owner, string title, string body, string confirmText) =>
         new ConfirmDialog(title, body, confirmText).ShowDialog<bool>(owner);
 
+    /// <summary>Plain message (shortcuts, about): one OK button, monospace text so columns line up.</summary>
+    public static Task InfoAsync(Window owner, string title, string body)
+    {
+        var d = new ConfirmDialog(title, body, "OK") { Width = 560 };
+        d.CancelButton.IsVisible = false;
+        d.BodyText.FontFamily = new Avalonia.Media.FontFamily("monospace");
+        d.BodyText.FontSize = 12;
+        d.BodyText.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        return d.ShowDialog<bool>(owner);
+    }
+
     private void OnConfirm(object? sender, RoutedEventArgs e) => Close(true);
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(false);
 }

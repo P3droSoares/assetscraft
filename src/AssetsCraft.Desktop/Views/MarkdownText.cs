@@ -23,9 +23,14 @@ public static partial class MarkdownText
 
     private static readonly FontFamily Mono =
         new("Berkeley Mono, JetBrains Mono, IBM Plex Mono, Cascadia Mono, Consolas, DejaVu Sans Mono, monospace");
-    private static readonly IBrush Paper = new SolidColorBrush(Color.Parse("#FFFFFF"));
-    private static readonly IBrush Fog = new SolidColorBrush(Color.Parse("#8A8F98"));
-    private static readonly IBrush CodeBg = new SolidColorBrush(Color.Parse("#14FFFFFF"));
+
+    /// <summary>Runs follow the theme (light / dark) through the host text block's resources.</summary>
+    private static T Themed<T>(SelectableTextBlock tb, T run, string? fg, string? bg = null) where T : Inline
+    {
+        if (fg is not null) run.Bind(TextElement.ForegroundProperty, tb.GetResourceObservable(fg));
+        if (bg is not null) run.Bind(TextElement.BackgroundProperty, tb.GetResourceObservable(bg));
+        return run;
+    }
 
     private static void Render(SelectableTextBlock tb, string? text)
     {
@@ -44,21 +49,21 @@ public static partial class MarkdownText
 
             if (inFence)
             {
-                inlines.Add(new Run(line) { FontFamily = Mono, FontSize = 12, Foreground = Fog, Background = CodeBg });
+                inlines.Add(Themed(tb, new Run(line) { FontFamily = Mono, FontSize = 12 }, "Fog", "CodeBg"));
             }
             else if (HeadingRe().Match(line) is { Success: true } h)
             {
-                inlines.Add(new Run(h.Groups[2].Value) { FontWeight = FontWeight.SemiBold, Foreground = Paper });
+                inlines.Add(Themed(tb, new Run(h.Groups[2].Value) { FontWeight = FontWeight.SemiBold }, "Paper"));
             }
             else
             {
                 var bullet = BulletRe().Match(line);
                 if (bullet.Success)
                 {
-                    inlines.Add(new Run(bullet.Groups[1].Value + "•  ") { Foreground = Fog });
+                    inlines.Add(Themed(tb, new Run(bullet.Groups[1].Value + "•  "), "Fog"));
                     line = line[bullet.Length..];
                 }
-                AddSpans(inlines, line);
+                AddSpans(tb, inlines, line);
             }
 
             if (i < lines.Length - 1) inlines.Add(new LineBreak());
@@ -67,16 +72,16 @@ public static partial class MarkdownText
         tb.Inlines = inlines;
     }
 
-    private static void AddSpans(InlineCollection inlines, string line)
+    private static void AddSpans(SelectableTextBlock tb, InlineCollection inlines, string line)
     {
         var pos = 0;
         foreach (Match m in SpanRe().Matches(line))
         {
             if (m.Index > pos) inlines.Add(new Run(line[pos..m.Index]));
             if (m.Groups["code"].Success)
-                inlines.Add(new Run(m.Groups["code"].Value) { FontFamily = Mono, FontSize = 12.5, Background = CodeBg, Foreground = Paper });
+                inlines.Add(Themed(tb, new Run(m.Groups["code"].Value) { FontFamily = Mono, FontSize = 12.5 }, "Paper", "CodeBg"));
             else
-                inlines.Add(new Run(m.Groups["bold"].Value) { FontWeight = FontWeight.SemiBold, Foreground = Paper });
+                inlines.Add(Themed(tb, new Run(m.Groups["bold"].Value) { FontWeight = FontWeight.SemiBold }, "Paper"));
             pos = m.Index + m.Length;
         }
         if (pos < line.Length) inlines.Add(new Run(line[pos..]));

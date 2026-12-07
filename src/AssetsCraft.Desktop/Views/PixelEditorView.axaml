@@ -1,0 +1,279 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             xmlns:views="using:AssetsCraft.Desktop.Views"
+             x:Class="AssetsCraft.Desktop.Views.PixelEditorView"
+             x:DataType="vm:PixelEditorDocument"
+             Focusable="True">
+
+  <UserControl.Styles>
+    <Style Selector="Button.px-tool">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.px-tool.on">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AcidLime}" />
+    </Style>
+    <Style Selector="Button.px-tool.on Path.tbi">
+      <Setter Property="Stroke" Value="{DynamicResource AcidLime}" />
+    </Style>
+    <Style Selector="Button.px-swatch">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,3,3" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Graphite}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.px-swatch:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource Paper}" />
+    </Style>
+    <Style Selector="TextBlock.px-head">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource Fog}" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="CheckBox.px">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Background="{DynamicResource Carbon}">
+    <!-- ======================= toolbar ======================= -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Obsidian}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,0,1" Padding="6,3">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Classes="faint" FontSize="11" VerticalAlignment="Center" Text="{Binding VersionLabel, StringFormat='versão {0}'}" />
+          <Button Classes="primary" FontSize="12" Padding="10,4" Command="{Binding SaveCommand}" IsEnabled="{Binding HasImage}"
+                  ToolTip.Tip="Grava os pixels como a próxima versão (out/…-vN.png). Ctrl+S">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Arc Classes="spinner" Width="11" Height="11" IsVisible="{Binding IsSaving}" />
+              <TextBlock Text="Salvar como nova versão" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="1" ClipToBounds="True">
+          <Button Classes="tb" Command="{Binding ReloadCommand}" ToolTip.Tip="Recarregar a versão escolhida na conversa">
+            <Path Classes="tbi" Data="M14,8 a6,6 0 1 1 -2,-4.5 M13,1 v3 h-3" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding UndoCommand}" ToolTip.Tip="Desfazer (Ctrl+Z)">
+            <Path Classes="tbi" Data="M5,2 l-4,4 l4,4 M1,6 h9 a4,4 0 0 1 0,8 h-4" />
+          </Button>
+          <Button Classes="tb" Command="{Binding RedoCommand}" ToolTip.Tip="Refazer (Ctrl+Y)">
+            <Path Classes="tbi" Data="M11,2 l4,4 l-4,4 M15,6 h-9 a4,4 0 0 0 0,8 h4" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding FlipHorizontalCommand}" ToolTip.Tip="Espelhar na horizontal (seleção ou imagem)">
+            <Path Classes="tbi" Data="M8,1 v14 M6,3 l-5,5 l5,5 z M10,3 l5,5 l-5,5 z" />
+          </Button>
+          <Button Classes="tb" Command="{Binding FlipVerticalCommand}" ToolTip.Tip="Espelhar na vertical (seleção ou imagem)">
+            <Path Classes="tbi" Data="M1,8 h14 M3,6 l5,-5 l5,5 z M3,10 l5,5 l5,-5 z" />
+          </Button>
+          <Button Classes="tb" Command="{Binding Rotate90Command}" ToolTip.Tip="Girar 90° (área quadrada)">
+            <Path Classes="tbi" Data="M3,8 a5,5 0 1 0 5,-5 h-3 M7,0 l-2,3 l2,3" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ShiftCommand}" CommandParameter="-1,0" ToolTip.Tip="Deslocar 1px para a esquerda (dá a volta)">
+            <Path Classes="tbi" Data="M14,8 h-12 M6,4 l-4,4 l4,4" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ShiftCommand}" CommandParameter="1,0" ToolTip.Tip="Deslocar 1px para a direita">
+            <Path Classes="tbi" Data="M2,8 h12 M10,4 l4,4 l-4,4" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ShiftCommand}" CommandParameter="0,-1" ToolTip.Tip="Deslocar 1px para cima">
+            <Path Classes="tbi" Data="M8,14 v-12 M4,6 l4,-4 l4,4" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ShiftCommand}" CommandParameter="0,1" ToolTip.Tip="Deslocar 1px para baixo">
+            <Path Classes="tbi" Data="M8,2 v12 M4,10 l4,4 l4,-4" />
+          </Button>
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding CopySelectionCommand}" ToolTip.Tip="Copiar seleção (Ctrl+C)">
+            <Path Classes="tbi" Data="M5,5 h9 v9 h-9 z M2,11 v-9 h9" />
+          </Button>
+          <Button Classes="tb" Command="{Binding PasteClipboardCommand}" ToolTip.Tip="Colar (Ctrl+V): entra selecionado, arraste para posicionar">
+            <Path Classes="tbi" Data="M3,3 h10 v12 h-10 z M6,1 h4 v3 h-4 z" />
+          </Button>
+          <Button Classes="tb" Command="{Binding SelectAllCommand}" ToolTip.Tip="Selecionar tudo (Ctrl+A)">
+            <Path Classes="tbi" Data="M1,1 h3 M6,1 h4 M12,1 h3 v3 M15,6 v4 M15,12 v3 h-3 M10,15 h-4 M4,15 h-3 v-3 M1,10 v-4 M1,4 v-3" />
+          </Button>
+          <Button Classes="tb" Command="{Binding DeleteSelectionCommand}" ToolTip.Tip="Apagar seleção (Delete)">
+            <Path Classes="tbi" Data="M2,4 h12 M5,4 v-2 h6 v2 M4,4 l1,11 h6 l1,-11" />
+          </Button>
+          <Border Classes="tbsep" />
+          <TextBlock Classes="faint" FontSize="11" Text="Pincel" VerticalAlignment="Center" Margin="4,0" />
+          <ComboBox ItemsSource="{Binding BrushSizeList}" SelectedItem="{Binding BrushSize}" FontSize="11" MinWidth="60" Padding="6,1" MinHeight="0"
+                    VerticalAlignment="Center" ToolTip.Tip="Tamanho do lápis e da borracha">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='{}{0}×{0}'}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox Classes="px" Content="Ret. cheio" IsChecked="{Binding RectFilled}" VerticalAlignment="Center" />
+          <CheckBox Classes="px" Content="Grade" IsChecked="{Binding ShowPixelGrid}" VerticalAlignment="Center" />
+          <CheckBox Classes="px" Content="Quadros" IsChecked="{Binding ShowFrameGrid}" VerticalAlignment="Center" />
+          <Border Classes="tbsep" />
+          <Button Classes="tb" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Diminuir zoom (-)">
+            <Path Classes="tbi" Data="M7,7 m-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 M11,11 l4,4 M5,7 h4" />
+          </Button>
+          <TextBlock Classes="mono faint" FontSize="11" MinWidth="44" TextAlignment="Center" VerticalAlignment="Center" Text="{Binding ZoomText}" />
+          <Button Classes="tb" Command="{Binding ZoomInCommand}" ToolTip.Tip="Aumentar zoom (+)">
+            <Path Classes="tbi" Data="M7,7 m-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 M11,11 l4,4 M5,7 h4 M7,5 v4" />
+          </Button>
+          <Button Classes="tb" Command="{Binding ZoomFitCommand}" ToolTip.Tip="Ajustar à tela (0)">
+            <Path Classes="tbi" Data="M1,5 v-4 h4 M11,1 h4 v4 M15,11 v4 h-4 M5,15 h-4 v-4" />
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- ======================= footer ======================= -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Obsidian}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,1,0,0" Padding="10,4">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" FontSize="11" Text="{Binding Status}" Classes="faint" Classes.error="{Binding StatusIsError}"
+                   TextTrimming="CharacterEllipsis" MaxWidth="520" />
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <TextBlock Classes="mono faint" FontSize="11" Text="{Binding HoverText}" MinWidth="200" />
+          <TextBlock Classes="faint" FontSize="11" Text="{Binding SelectionText}" />
+          <TextBlock Classes="faint" FontSize="11" Text="{Binding ToolName}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- ======================= tools column ======================= -->
+    <Border DockPanel.Dock="Left" Background="{DynamicResource Obsidian}" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,0,1,0" Padding="4,6">
+      <StackPanel Spacing="2">
+        <Button Classes="px-tool" Classes.on="{Binding IsPencil}" Command="{Binding SetToolCommand}" CommandParameter="Pencil" ToolTip.Tip="Lápis (B) · esquerdo = cor 1, direito = cor 2">
+          <Path Classes="tbi" Data="M11,1 l4,4 l-9,9 h-4 v-4 z M9,3 l4,4" />
+        </Button>
+        <Button Classes="px-tool" Classes.on="{Binding IsEraser}" Command="{Binding SetToolCommand}" CommandParameter="Eraser" ToolTip.Tip="Borracha (E): deixa transparente">
+          <Path Classes="tbi" Data="M6,14 l-4,-4 l7,-7 l5,5 l-6,6 z M5,7 l5,5 M6,14 h9" />
+        </Button>
+        <Button Classes="px-tool" Classes.on="{Binding IsFill}" Command="{Binding SetToolCommand}" CommandParameter="Fill" ToolTip.Tip="Balde (G): preenche a área ligada da mesma cor">
+          <Path Classes="tbi" Data="M2,8 l6,-6 l6,6 l-6,6 z M2,8 h12 M15,11 c0,2 -2,2 -2,0 l1,-2 z" />
+        </Button>
+        <Button Classes="px-tool" Classes.on="{Binding IsPicker}" Command="{Binding SetToolCommand}" CommandParameter="Picker" ToolTip.Tip="Conta-gotas (I): pega a cor do pixel">
+          <Path Classes="tbi" Data="M2,14 l1,-3 l7,-7 l2,2 l-7,7 z M9,3 l2,-2 l4,4 l-2,2" />
+        </Button>
+        <Button Classes="px-tool" Classes.on="{Binding IsLine}" Command="{Binding SetToolCommand}" CommandParameter="Line" ToolTip.Tip="Linha (L)">
+          <Path Classes="tbi" Data="M2,14 L14,2" />
+        </Button>
+        <Button Classes="px-tool" Classes.on="{Binding IsRect}" Command="{Binding SetToolCommand}" CommandParameter="Rect" ToolTip.Tip="Retângulo (U; de novo alterna contorno/cheio)">
+          <Path Classes="tbi" Data="M2,3 h12 v10 h-12 z" />
+        </Button>
+        <Button Classes="px-tool" Classes.on="{Binding IsSelect}" Command="{Binding SetToolCommand}" CommandParameter="Select" ToolTip.Tip="Seleção (M): arraste para selecionar; arraste dentro para mover">
+          <Path Classes="tbi" Data="M1,1 h3 M6,1 h4 M12,1 h3 v3 M15,6 v4 M15,12 v3 h-3 M10,15 h-4 M4,15 h-3 v-3 M1,10 v-4 M1,4 v-3" />
+        </Button>
+        <Border Height="1" Background="{DynamicResource Graphite}" Margin="2,6" />
+        <!-- current colors: big = primary (left click), small = secondary (right click) -->
+        <Panel Width="32" Height="36" ToolTip.Tip="Cor 1 (esquerdo) e cor 2 (direito). X troca.">
+          <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{Binding SecondaryBrush}"
+                  BorderBrush="{DynamicResource Smoke}" BorderThickness="1" />
+          <Border Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{Binding PrimaryBrush}"
+                  BorderBrush="{DynamicResource Paper}" BorderThickness="1" />
+        </Panel>
+        <Button Classes="px-tool" Height="22" Command="{Binding SwapColorsCommand}" ToolTip.Tip="Trocar cores (X)">
+          <Path Classes="tbi" Width="12" Height="12" Data="M3,5 h10 l-3,-3 M13,11 h-10 l3,3" />
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <!-- ======================= right panel ======================= -->
+    <Border DockPanel.Dock="Right" Width="236" Background="{DynamicResource Carbon}" BorderBrush="{DynamicResource Graphite}" BorderThickness="1,0,0,0">
+      <ScrollViewer>
+        <StackPanel>
+          <Border Classes="section">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="px-head" Text="Cores" />
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Width="28" Height="28" Background="{Binding PrimaryBrush}" BorderBrush="{DynamicResource Smoke}" BorderThickness="1" Margin="0,0,8,0" />
+                <TextBox Text="{Binding HexInput}" FontFamily="{StaticResource Mono}" FontSize="12" Padding="6,3" MinHeight="0" VerticalAlignment="Center"
+                         ToolTip.Tip="Cor 1 em hex (#rrggbb ou #rrggbbaa)" />
+              </DockPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="mono faint" FontSize="11" Text="{Binding SecondaryHex, StringFormat='cor 2: {0}'}" VerticalAlignment="Center" />
+                <Button Classes="text" FontSize="11" Padding="2,0" Content="transparente" Command="{Binding TransparentSecondaryCommand}"
+                        ToolTip.Tip="Cor 2 = transparente (apagar com o botão direito)" />
+              </StackPanel>
+              <TextBlock Classes="px-head" Text="Recentes" Margin="0,4,0,2" />
+              <ItemsControl ItemsSource="{Binding RecentColors}" x:Name="RecentList">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PixelSwatch">
+                    <Button Classes="px-swatch" Background="{Binding Brush}" ToolTip.Tip="{Binding Hex}"
+                            Command="{Binding $parent[UserControl].((vm:PixelEditorDocument)DataContext).PickSwatchCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="section">
+            <StackPanel>
+              <TextBlock Classes="px-head" Text="{Binding PaletteName}" />
+              <ItemsControl ItemsSource="{Binding Palette}" x:Name="PaletteList">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PixelSwatch">
+                    <Button Classes="px-swatch" Background="{Binding Brush}" ToolTip.Tip="{Binding Hex}"
+                            Command="{Binding $parent[UserControl].((vm:PixelEditorDocument)DataContext).PickSwatchCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="faint" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0" Text="Esquerdo = cor 1 · direito = cor 2" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="section">
+            <StackPanel>
+              <TextBlock Classes="px-head" Text="Cores da imagem" />
+              <ItemsControl ItemsSource="{Binding ImageColors}" x:Name="ImageColorList">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PixelSwatch">
+                    <Button Classes="px-swatch" Background="{Binding Brush}" ToolTip.Tip="{Binding Hex}"
+                            Command="{Binding $parent[UserControl].((vm:PixelEditorDocument)DataContext).PickSwatchCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="section" BorderThickness="0">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="px-head" Text="Imagem" />
+              <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" TextWrapping="Wrap" Text="{Binding ImageInfo}" />
+              <TextBlock Classes="faint" FontSize="11" Text="{Binding VersionLabel, StringFormat='Versão {0}'}" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                         Text="Salvar cria a próxima versão sem tocar nas antigas. O Claude é avisado da edição e parte dela no próximo pedido." />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- ======================= canvas ======================= -->
+    <Panel>
+      <views:PixelCanvas x:Name="Canvas" Document="{Binding}" IsVisible="{Binding HasImage}" />
+      <StackPanel IsVisible="{Binding HasNoImage}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="360">
+        <TextBlock Classes="heading" Text="Imagem nova" HorizontalAlignment="Center" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                   Text="Esta conversa ainda não tem versão. Escolha o tamanho em pixels e desenhe; salvar cria a v1." />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <NumericUpDown Value="{Binding NewWidth}" Minimum="1" Maximum="1024" Increment="1" FormatString="0" Width="110" FontSize="12" />
+          <TextBlock Text="×" VerticalAlignment="Center" Classes="faint" />
+          <NumericUpDown Value="{Binding NewHeight}" Minimum="1" Maximum="1024" Increment="1" FormatString="0" Width="110" FontSize="12" />
+        </StackPanel>
+        <Button Classes="primary" HorizontalAlignment="Center" Content="Criar" Command="{Binding CreateBlankCommand}" />
+      </StackPanel>
+    </Panel>
+  </DockPanel>
+</UserControl>

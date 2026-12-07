@@ -61,8 +61,13 @@ public sealed class SpriteCanvas : Control
     public int EffectiveZoom { get; private set; } = 1;
     public event Action<int>? EffectiveZoomChanged;
 
-    private static readonly IBrush Dark = new SolidColorBrush(Color.FromRgb(0x3a, 0x3a, 0x3e));
-    private static readonly IBrush Light = new SolidColorBrush(Color.FromRgb(0x4a, 0x4a, 0x50));
+    // transparency checker follows the theme: light greys in light mode, charcoal greys in dark mode
+    private static readonly IBrush DarkL = new SolidColorBrush(Color.FromRgb(0xe8, 0xe8, 0xed));
+    private static readonly IBrush LightL = new SolidColorBrush(Color.FromRgb(0xf5, 0xf5, 0xf7));
+    private static readonly IBrush DarkD = new SolidColorBrush(Color.FromRgb(0x1c, 0x1c, 0x1e));
+    private static readonly IBrush LightD = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x28));
+    private static IBrush Dark => AssetsCraft.Desktop.Appearance.IsDark ? DarkD : DarkL;
+    private static IBrush Light => AssetsCraft.Desktop.Appearance.IsDark ? LightD : LightL;
     private static readonly IBrush Grid = new SolidColorBrush(Color.FromArgb(0x30, 0xff, 0xff, 0xff));
     private static readonly IPen GridPen = new Pen(Grid, 1);
     private static readonly IPen FramePen = new Pen(new SolidColorBrush(Color.FromArgb(0xb0, 0xff, 0x2d, 0xb4)), 1);

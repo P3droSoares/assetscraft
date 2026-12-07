@@ -12,7 +12,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <Version>0.2.0</Version>
-    <Product>AssetsCraft</Product>
+    <Product>Tecelume</Product>
     <Description>AI pixel art sprite and sprite sheet generator for game developers, powered by Claude Code.</Description>
     <Authors>Pedro Cruz</Authors>
     <Copyright>Copyright © 2026 Pedro Cruz</Copyright>

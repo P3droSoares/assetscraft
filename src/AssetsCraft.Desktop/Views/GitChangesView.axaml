@@ -1,0 +1,276 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.GitChangesView"
+             x:DataType="vm:GitChangesViewModel">
+  <UserControl.Styles>
+    <!-- flat Visual Studio tree rows: 22px, hover tint, lime left accent on selection -->
+    <Style Selector="TreeView.gc">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TreeView.gc TreeViewItem">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TreeView.gc TreeViewItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TreeView.gc TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+    </Style>
+    <Style Selector="TreeView.gc TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AcidLime}" />
+    </Style>
+    <Style Selector="TreeView.gc TreeViewItem:selected:focus /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+    </Style>
+    <Style Selector="Button.rowact">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.row:pointerover Button.rowact">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.letter">
+      <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Width" Value="16" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Fog}" />
+    </Style>
+    <Style Selector="TextBlock.letter.m"><Setter Property="Foreground" Value="#B25000" /></Style>
+    <Style Selector="TextBlock.letter.a"><Setter Property="Foreground" Value="{DynamicResource PulseGreen}" /></Style>
+    <Style Selector="TextBlock.letter.d"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TextBlock.letter.r"><Setter Property="Foreground" Value="#0066CC" /></Style>
+    <Style Selector="TextBlock.letter.c"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <!-- section header (Alterações Preparadas (N) / Alterações (N)) -->
+    <Style Selector="ToggleButton.sec">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.sec:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton.sec:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+    </Style>
+    <Style Selector="ToggleButton.sec Path.chev">
+      <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+    </Style>
+    <Style Selector="ToggleButton.sec:checked Path.chev">
+      <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="#0066CC" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#0071E3" />
+    </Style>
+    <Style Selector="TextBlock.del"><Setter Property="TextDecorations" Value="Strikethrough" /></Style>
+    <Style Selector="TextBlock.err"><Setter Property="Foreground" Value="{DynamicResource CoralRed}" /></Style>
+    <Style Selector="TreeView.gc TreeViewItem" x:DataType="vm:GitChangeNode">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+    </Style>
+    <Style Selector="Button.tb.s">
+      <Setter Property="Padding" Value="5,4" />
+      <Setter Property="MinWidth" Value="24" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <TreeDataTemplate DataType="vm:GitChangeNode" ItemsSource="{Binding Children}">
+      <Grid Classes="row" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Height="22" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+        <Path Width="14" Height="14" Margin="0,0,6,0" Stretch="Uniform" StrokeThickness="1.1" VerticalAlignment="Center"
+              Stroke="{DynamicResource Fog}" Data="{Binding IconData}" />
+        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Paper}"
+                   Classes.del="{Binding IsDeleted}" />
+        <TextBlock Grid.Column="2" Text="{Binding Folder}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Ash}" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsFile}" />
+        <Button Grid.Column="3" Classes="rowact" IsVisible="{Binding !Staged}" ToolTip.Tip="Preparar"
+                Command="{Binding $parent[TreeView].((vm:GitChangesViewModel)DataContext).StageCommand}" CommandParameter="{Binding}">
+          <Path Classes="tbi" Width="10" Height="10" Data="M2,8 h12 M8,2 v12" />
+        </Button>
+        <Button Grid.Column="3" Classes="rowact" IsVisible="{Binding Staged}" ToolTip.Tip="Cancelar Preparo"
+                Command="{Binding $parent[TreeView].((vm:GitChangesViewModel)DataContext).UnstageCommand}" CommandParameter="{Binding}">
+          <Path Classes="tbi" Width="10" Height="10" Data="M2,8 h12" />
+        </Button>
+        <TextBlock Grid.Column="4" Classes="letter" Margin="2,0,6,0" Text="{Binding Letter}"
+                   Classes.m="{Binding IsModified}" Classes.a="{Binding IsAdded}" Classes.d="{Binding IsDeleted}"
+                   Classes.r="{Binding IsRenamed}" Classes.c="{Binding IsConflict}" />
+      </Grid>
+    </TreeDataTemplate>
+  </UserControl.DataTemplates>
+
+  <Panel Background="{DynamicResource Obsidian}">
+    <!-- not a repository -->
+    <StackPanel IsVisible="{Binding IsNotRepo}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+      <Path Width="28" Height="28" Stretch="Uniform" Stroke="{DynamicResource Ash}" StrokeThickness="1.2" HorizontalAlignment="Center"
+            Data="M4,1 v12 M4,3.5 a2,2 0 1 0 0.01,0 M12,4 a2,2 0 1 0 0.01,0 M12,6 c0,3 -8,2 -8,6" />
+      <TextBlock Text="Nenhum repositório Git" Foreground="{DynamicResource Fog}" FontSize="12" HorizontalAlignment="Center" />
+      <TextBlock Classes="faint" FontSize="11" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="240"
+                 Text="Abra um jogo que esteja em um repositório Git para ver as alterações aqui." />
+    </StackPanel>
+
+    <DockPanel IsVisible="{Binding IsRepo}">
+      <!-- top: branch + Buscar / Efetuar Pull / Enviar por Push / Sincronizar / … -->
+      <Border DockPanel.Dock="Top" Classes="hairline-b" Padding="4,3">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="0">
+            <Arc Classes="spinner" Width="12" Height="12" Margin="0,0,6,0" IsVisible="{Binding IsBusy}" />
+            <Button Classes="tb s" Command="{Binding FetchCommand}" ToolTip.Tip="Buscar">
+              <Path Classes="tbi" Width="14" Height="14" Data="M8,2 v9 M4,7 l4,4 l4,-4 M2,14 h12" StrokeDashArray="1.5,1.5" />
+            </Button>
+            <Button Classes="tb s" Command="{Binding PullCommand}" ToolTip.Tip="Efetuar Pull">
+              <Path Classes="tbi" Width="14" Height="14" Data="M8,2 v9 M4,7 l4,4 l4,-4 M2,14 h12" />
+            </Button>
+            <Button Classes="tb s" Command="{Binding PushCommand}" ToolTip.Tip="Enviar por Push">
+              <Path Classes="tbi" Width="14" Height="14" Data="M8,14 v-9 M4,9 l4,-4 l4,4 M2,2 h12" />
+            </Button>
+            <Button Classes="tb s" Command="{Binding SyncCommand}" ToolTip.Tip="Sincronizar (Efetuar Pull e depois Enviar por Push)">
+              <Path Classes="tbi" Width="14" Height="14" Data="M5,2 v12 M2,5 l3,-3 l3,3 M11,14 v-12 M8,11 l3,3 l3,-3" />
+            </Button>
+            <Button Classes="tb s" ToolTip.Tip="Mais ações">
+              <Path Classes="tbi" Width="14" Height="14" Data="M3,8 h0.01 M8,8 h0.01 M13,8 h0.01" StrokeThickness="2.4" />
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="Stash Tudo" Command="{Binding StashAllCommand}" />
+                  <MenuItem Header="Aplicar último stash" Command="{Binding StashPopCommand}" />
+                  <Separator />
+                  <MenuItem Header="Gerenciar Branches" Command="{Binding ManageBranchesCommand}" />
+                  <MenuItem Header="Abrir no terminal" Command="{Binding OpenTerminalCommand}" />
+                  <Separator />
+                  <MenuItem Header="Atualizar" Command="{Binding RefreshCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+
+          <Button x:Name="BranchButton" Classes="tb" HorizontalAlignment="Left" Padding="6,3" ToolTip.Tip="Branch atual · trocar, novo, gerenciar">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Width="11" Height="13" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.3" VerticalAlignment="Center"
+                    Data="M3,1 v12 M3,3.5 a2,2 0 1 0 0.01,0 M11,4 a2,2 0 1 0 0.01,0 M11,6 c0,3 -8,2 -8,6" />
+              <TextBlock Text="{Binding Branch}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                         MaxWidth="180" TextTrimming="CharacterEllipsis" />
+              <Path Width="8" Height="5" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.3" VerticalAlignment="Center"
+                    Data="M1,1 l4,4 l4,-4" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft" />
+            </Button.Flyout>
+          </Button>
+        </DockPanel>
+      </Border>
+
+      <!-- bottom: result line -->
+      <Border DockPanel.Dock="Bottom" Classes="hairline-t" Padding="8,3"
+              IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="tb s" Padding="3" MinWidth="0" ToolTip.Tip="Fechar" Click="OnCloseResult">
+            <Path Classes="tbi" Width="9" Height="9" Data="M1,1 l8,8 M9,1 l-8,8" />
+          </Button>
+          <TextBlock Text="{Binding Result}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
+                     Foreground="{DynamicResource Fog}" Classes.err="{Binding ResultIsError}" x:Name="ResultText" />
+        </DockPanel>
+      </Border>
+
+      <!-- sync line + commit box -->
+      <StackPanel DockPanel.Dock="Top" Margin="8,6,8,6" Spacing="6">
+        <Button Classes="link" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenGitRepositoryTabCommand}"
+                IsVisible="{Binding HasSyncInfo}" ToolTip.Tip="Abrir o Repositório Git (De Entrada / De Saída)">
+          <TextBlock Text="{Binding SyncText}" TextDecorations="Underline" />
+        </Button>
+
+        <TextBox Text="{Binding Message}" Watermark="Inserir uma mensagem &lt;Obrigatório&gt;" AcceptsReturn="True" TextWrapping="Wrap"
+                 MinHeight="54" MaxHeight="160" FontSize="12" CornerRadius="0" />
+
+        <DockPanel>
+          <CheckBox DockPanel.Dock="Right" Content="Alterar" IsChecked="{Binding Amend}" FontSize="12" MinHeight="0"
+                    ToolTip.Tip="Alterar o último commit (git commit --amend) em vez de criar um novo" />
+          <SplitButton Command="{Binding CommitCommand}" HorizontalAlignment="Left" Padding="10,4" FontSize="12" CornerRadius="0"
+                       ToolTip.Tip="{Binding CommitTip}">
+            <TextBlock Text="{Binding CommitLabel}" />
+            <SplitButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                <MenuItem Header="{Binding CommitLabel}" Command="{Binding CommitCommand}" />
+                <MenuItem Header="{Binding CommitAndPushLabel}" Command="{Binding CommitAndPushCommand}" />
+                <MenuItem Header="{Binding CommitAndSyncLabel}" Command="{Binding CommitAndSyncCommand}" />
+              </MenuFlyout>
+            </SplitButton.Flyout>
+          </SplitButton>
+        </DockPanel>
+      </StackPanel>
+
+      <!-- trees -->
+      <ScrollViewer Classes="hairline-t" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <TextBlock Classes="faint" FontSize="12" Margin="10,8" TextWrapping="Wrap" IsVisible="{Binding HasNothing}"
+                     Text="Nenhuma alteração. O diretório de trabalho está limpo." />
+
+          <!-- Alterações Preparadas (N) -->
+          <Grid Classes="row" IsVisible="{Binding HasStaged}" ColumnDefinitions="*,Auto">
+            <ToggleButton x:Name="StagedToggle" Classes="sec" IsChecked="True" Grid.ColumnSpan="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Classes="chev" Width="8" Height="5" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.3"
+                      VerticalAlignment="Center" Data="M1,1 l4,4 l4,-4" />
+                <TextBlock Text="{Binding StagedHeader}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <Button Grid.Column="1" Classes="rowact" Margin="0,0,6,0" Command="{Binding UnstageAllCommand}"
+                    ToolTip.Tip="Cancelar Preparo de tudo">
+              <Path Classes="tbi" Width="10" Height="10" Data="M2,8 h12" />
+            </Button>
+          </Grid>
+          <TreeView x:Name="StagedTree" Classes="gc" ItemsSource="{Binding StagedNodes}"
+                    IsVisible="{Binding #StagedToggle.IsChecked}" />
+
+          <!-- Alterações (N) -->
+          <Grid Classes="row" IsVisible="{Binding HasChanges}" ColumnDefinitions="*,Auto,Auto">
+            <ToggleButton x:Name="ChangesToggle" Classes="sec" IsChecked="True" Grid.ColumnSpan="3">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Classes="chev" Width="8" Height="5" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.3"
+                      VerticalAlignment="Center" Data="M1,1 l4,4 l4,-4" />
+                <TextBlock Text="{Binding ChangesHeader}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <Button Grid.Column="1" Classes="rowact" Command="{Binding UndoAllCommand}" ToolTip.Tip="Desfazer Alterações de tudo…">
+              <Path Classes="tbi" Width="11" Height="11" Data="M4,6 h6 a4,4 0 0 1 0,8 h-3 M4,6 l3,-3 M4,6 l3,3" />
+            </Button>
+            <Button Grid.Column="2" Classes="rowact" Margin="0,0,6,0" Command="{Binding StageAllCommand}" ToolTip.Tip="Preparar tudo">
+              <Path Classes="tbi" Width="10" Height="10" Data="M2,8 h12 M8,2 v12" />
+            </Button>
+          </Grid>
+          <TreeView x:Name="ChangesTree" Classes="gc" ItemsSource="{Binding ChangeNodes}"
+                    IsVisible="{Binding #ChangesToggle.IsChecked}" />
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Panel>
+</UserControl>

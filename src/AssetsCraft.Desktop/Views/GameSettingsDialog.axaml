@@ -5,8 +5,8 @@
         x:DataType="vm:GameSettingsViewModel"
         Width="560" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{StaticResource Carbon}" Title="Configurações do projeto">
-  <Border BorderBrush="{StaticResource Graphite}" BorderThickness="0,1,0,0" Padding="24">
+        Background="{DynamicResource Carbon}" Title="Configurações do projeto">
+  <Border BorderBrush="{DynamicResource Graphite}" BorderThickness="0,1,0,0" Padding="24">
     <StackPanel Spacing="18">
       <StackPanel Spacing="4">
         <TextBlock Classes="title" Text="Configurações do projeto" />
@@ -39,7 +39,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:Swatch">
                 <Border Width="24" Height="24" Margin="0,0,4,4" CornerRadius="4" Background="{Binding Color}"
-                        BorderBrush="{StaticResource Smoke}" BorderThickness="1" ToolTip.Tip="{Binding Color}" />
+                        BorderBrush="{DynamicResource Smoke}" BorderThickness="1" ToolTip.Tip="{Binding Color}" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -47,7 +47,7 @@
           <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
                      Text="Formatos: imagem de paleta (.png, .gif), .hex, .gpl (GIMP), .pal (JASC) ou .txt (Paint.NET). Paletas prontas em lospec.com/palette-list." />
           <Border Classes="notice" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock FontSize="12" Foreground="{StaticResource Mist}" TextWrapping="Wrap" Text="{Binding Error}" />
+            <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" TextWrapping="Wrap" Text="{Binding Error}" />
           </Border>
         </StackPanel>
       </Border>

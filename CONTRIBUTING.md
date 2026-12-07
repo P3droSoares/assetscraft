@@ -1,4 +1,4 @@
-# Contributing to AssetsCraft
+# Contributing to Tecelume
 
 Thanks for wanting to help! Bug reports, ideas, docs and code are all welcome.
 (Português: pode abrir issues e PRs em português também.)
@@ -6,7 +6,7 @@ Thanks for wanting to help! Bug reports, ideas, docs and code are all welcome.
 ## Reporting a bug or asking for a feature
 
 Open an [issue](https://github.com/P3droSoares/assetscraft/issues/new/choose) and pick the template.
-For bugs, include your OS, the AssetsCraft version and your Claude Code version (`claude --version`), plus what you
+For bugs, include your OS, the Tecelume version and your Claude Code version (`claude --version`), plus what you
 clicked and what happened.
 
 ## Running from source

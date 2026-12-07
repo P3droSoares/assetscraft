@@ -1,4 +1,4 @@
-# AssetsCraft — documentação técnica
+# Tecelume — documentação técnica
 
 > Visão geral e download: [README](../README.pt-BR.md). Este documento descreve a arquitetura e os detalhes internos.
 
@@ -50,13 +50,14 @@ Tudo é feito **para um projeto vinculado** (a pasta do jogo — ex.: o `.csproj
 pelo `PackageReference` ou por um `.mgcb`). O seletor no topo da barra lateral troca de projeto ou vincula outro
 (`<dados do app>/games.json`). Abaixo dele, **+ Novo asset** pergunta o tipo e a lista mostra os assets do jogo
 (miniatura + etapa atual). Cada asset segue um fluxo linear, mostrado num stepper no topo:
-**Descrever → Refinar → Animar → Enviar ao jogo** (tiles pulam Animar). Animar não é outra seção: é o passo seguinte
+**Descrever → Refinar → Animar → Enviar ao jogo** (mapas pulam Animar). Animar não é outra seção: é o passo seguinte
 do mesmo sprite — por baixo, uma conversa de animação ligada a ele (`BaseConversationId`), uma por versão-base.
 
 | Tipo | O que o Claude faz | Destino de "Enviar ao projeto" |
 |---|---|---|
 | **Sprite** | só a pose **idle**, 1 quadro, sem animação (o `render` recusa mais quadros) | `Content/Sprites/<nome>.png` |
-| **Tiles** | tiles estáticos que encaixam, em grade, sem GIF | `Content/Tiles/<nome>.png` |
+| **Mapa** | tileset + mapa em tamanho real + arquivos no formato do jogo (`tools/map.mjs`) | cada arquivo exportado no seu `dest` (relativo a `Content`), senão na pasta de mapas do jogo |
+| Tiles (antigo) | tiles estáticos que encaixam; conversas antigas ainda abrem, novas são Mapa | `Content/Tiles/<nome>.png` |
 | **Animar** (etapa do sprite) | "Animar a vN →" no painel do sprite: a fonte e o PNG do idle são copiados e o design fica fixo; cada pedido acrescenta uma animação | `Content/Animations/<sprite>.png` |
 | SFX, Música, Cutscene | em breve | — |
 
@@ -92,6 +93,37 @@ que gera uma **nova versão** sem sobrescrever as anteriores:
 Também há `inspect` (lê um PNG existente como paleta + grade de texto, para editar sprites do usuário),
 `preview` (amplia qualquer PNG) e `palettes`. Dependências só em JavaScript puro + resvg com binário pronto:
 `pngjs`, `gifenc`, `@resvg/resvg-js`.
+
+## Mapas (`tools/map.mjs`)
+
+Conversas do tipo **Mapa** (`AssetKind.Map`, guardado como 6 em `projects.json`) constroem tileset e mapa juntos. O
+Claude escreve `maps/<nome>.map.json` (tileset de um `.sprite.json` ou recorte de imagem, `names`, `legend` de
+caractere → tile com variações sorteadas e autotile por vizinhos, `layers` com `fill`/`rows`/`ops`, `export`) e roda
+`node tools/map.mjs render maps/<nome>.map.json`, que gera uma nova versão:
+
+- `out/<nome>-vN.png` — o mapa inteiro em tamanho real (é a "versão" que o app lista);
+- `out/<nome>-vN.json` — `meta.assetscraft.map`: tamanho, tileset, cada camada (PNG + caracteres + índices) e os
+  arquivos exportados com o `dest`;
+- `out/map/<nome>-vN-tileset.png` e `out/map/<nome>-vN-layer-<camada>.png`;
+- `out/export/<nome>-vN/` — os arquivos no formato do jogo: `sections` (texto com `[chao]`, `[objetos]`… e seções
+  livres), `chars`, `csv`, `monogame-xml` (`Tilemap.FromFile`), `tmx` (+ `.tsx` + tileset), `tileset`, `map-png`
+  ou `template` (texto livre com marcadores);
+- `out/.preview/<nome>-vN.png` (reduzido se o mapa for grande) e `-tileset.png` (numerado), que o Claude lê.
+
+`map.mjs tiles` mostra só o tileset numerado e `map.mjs look --area x,y,w,h` amplia um pedaço. O `sprite.mjs render`
+recusa conversas de mapa (`kind.json` = `map`). O `map.mjs` reaproveita as funções do `sprite.mjs` (que só roda a CLI
+quando é o script principal), inclusive a paleta do jogo.
+
+Antes de cada pedido, `GameMapsSample` copia até 10 arquivos de mapa do jogo (`.tmx`, `.tsx`, XML `<Tilemap>`, grades
+de texto e CSV em pastas `maps`/`levels`…) para `references/game-maps/`, com um `INDEX.md` que diz a origem e a pasta
+de mapas do jogo, para o export sair no mesmo formato.
+
+O painel do mapa tem três abas sobre um mesmo `MapDocument`: **Mapa** (`MapCanvas`: camadas compostas dos PNGs de
+cada uma, pan arrastando, zoom na roda em torno do cursor, grade, destaque das células que usam o tile escolhido,
+clique = tile, Shift/botão direito + arrastar = área), **Tileset** (`TilesetCanvas`, tiles não usados apagados) e
+**Tile** (`TileCanvas`, o tile ampliado + repetição 3×3 para conferir as emendas). **Usar no pedido** cita a seleção
+na caixa de mensagem (`[mapa: área x 10–18, y 4–9 (9×6 tiles)]`). **Enviar ao jogo** copia todos os arquivos
+exportados (`SentFiles`, um registro por arquivo com backup do que substituiu) e **Remover do jogo** desfaz todos.
 
 ## Estilo do jogo
 
@@ -131,7 +163,7 @@ scripts/publish.sh                           # gera dist/linux-x64 e dist/win-x6
 .\scripts\publish.ps1                        # (Windows PowerShell)
 ```
 
-Distribua a pasta `dist/<rid>` inteira (zip). Executável: `AssetsCraft` (Linux) / `AssetsCraft.exe` (Windows).
+Distribua a pasta `dist/<rid>` inteira (zip). Executável: `Tecelume` (Linux) / `AssetsCraft.exe` (Windows).
 
 ## Uso
 
@@ -200,7 +232,7 @@ Todo processo filho (Claude Code, ffmpeg/ffprobe, npm, node) é aberto por `Chil
   iniciados com `setpriv --pdeathsig KILL` (a partir de uma thread dedicada, para o sinal ficar preso ao app);
 - cada filho leva `ASSETSCRAFT_OWNER=<pid>`; ao abrir, o app elimina sobras de execuções anteriores (Linux).
 
-## Configuração (`appsettings.json` → `AssetsCraft`)
+## Configuração (`appsettings.json` → `Tecelume`)
 
 Ao lado do executável; sobrescrevível por `settings.json` na pasta de dados do app.
 

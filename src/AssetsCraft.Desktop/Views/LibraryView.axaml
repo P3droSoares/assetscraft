@@ -1,0 +1,133 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox.library ListBoxItem">
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="Border.lib-thumb">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Background" Value="{DynamicResource ControlFill}" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- type chips -->
+    <ListBox DockPanel.Dock="Top" Classes="chips" Margin="8,0,8,6" ItemsSource="{Binding Chips}" SelectedItem="{Binding SelectedChip}">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LibraryKindChip"><TextBlock Text="{Binding Text}" FontSize="11.5" /></DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <!-- search + rescan -->
+    <DockPanel DockPanel.Dock="Top" Margin="8,0,8,6">
+      <Button DockPanel.Dock="Right" Classes="text" Padding="8,4" Margin="4,0,0,0" Content="↻" FontSize="14"
+              Command="{Binding RefreshCommand}" ToolTip.Tip="Ler de novo o conteúdo do jogo (Content/)" />
+      <TextBox Text="{Binding Filter}" Watermark="Filtrar a biblioteca (nome, pasta)" FontSize="12" Padding="8,5" MinHeight="0" />
+    </DockPanel>
+
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="14,0,8,6" IsVisible="{Binding IsScanning}">
+      <Arc Classes="spinner" />
+      <TextBlock Classes="muted" FontSize="12" Text="Lendo o conteúdo do jogo…" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="faint" FontSize="12" Margin="14,0,8,6" TextWrapping="Wrap" Text="{Binding Status}"
+               IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <ListBox Classes="nav library" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Margin="4,0">
+      <ListBox.DataTemplates>
+        <!-- type header: "Sprites  2078" -->
+        <DataTemplate DataType="vm:LibraryHeaderRow">
+          <Border Classes="lib-header" Background="Transparent" Margin="2,10,0,2">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Classes="mono faint" FontSize="10" Text="{Binding CountText}" VerticalAlignment="Center" />
+              <TextBlock Classes="label-strong" Text="{Binding Text}" />
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+
+        <!-- collapsible group: "▸ player  52" -->
+        <DataTemplate DataType="vm:LibraryGroupRow">
+          <DockPanel Background="Transparent">
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Chevron}" Width="14" FontSize="11" Classes="faint" VerticalAlignment="Center" />
+            <TextBlock DockPanel.Dock="Right" Classes="mono faint" FontSize="10" Text="{Binding CountText}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Text}" FontSize="12.5" Foreground="{DynamicResource Mist}" VerticalAlignment="Center" />
+          </DockPanel>
+        </DataTemplate>
+
+        <!-- an item of the game -->
+        <DataTemplate DataType="vm:LibraryEntryRow">
+          <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Margin="{Binding Indent}">
+            <Border Classes="lib-thumb" Margin="0,0,10,0" VerticalAlignment="Center">
+              <Panel>
+                <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None"
+                       IsVisible="{Binding HasThumb}" Margin="2" />
+                <TextBlock Text="{Binding Glyph}" Foreground="{Binding GlyphColor}" FontSize="13" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoThumb}" />
+              </Panel>
+            </Border>
+            <Button Grid.Column="2" Classes="text row-action" Padding="6,4" VerticalAlignment="Center" ToolTip.Tip="Opções do item">
+              <StackPanel Orientation="Horizontal" Spacing="2.5">
+                <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+                <Ellipse Width="3" Height="3" Fill="{DynamicResource Fog}" />
+              </StackPanel>
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="{Binding OpenLabel}" Command="{Binding OpenCommand}" />
+                  <MenuItem Header="Nova conversa sobre este item" Command="{Binding NewConversationCommand}" />
+                  <Separator />
+                  <MenuItem Header="Abrir o arquivo" Command="{Binding OpenFileCommand}" />
+                  <MenuItem Header="Mostrar na pasta" Command="{Binding ShowInFolderCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+              <TextBlock Classes="item-title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Classes="sent-dot" IsVisible="{Binding HasConversations}" ToolTip.Tip="Tem conversa no Tecelume" />
+                <TextBlock Classes="faint" FontSize="11" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+        </DataTemplate>
+
+        <!-- conversation of the item above -->
+        <DataTemplate DataType="vm:LibraryConversationRow">
+          <DockPanel Background="Transparent" Margin="42,0,0,0">
+            <TextBlock DockPanel.Dock="Left" Text="↳" Classes="faint" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
+            <StackPanel Spacing="0">
+              <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Mist}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Detail}" FontSize="10.5" Classes="faint" />
+            </StackPanel>
+          </DockPanel>
+        </DataTemplate>
+
+        <!-- conversation with no game item yet -->
+        <DataTemplate DataType="vm:LibraryDraftRow">
+          <Grid ColumnDefinitions="Auto,*" Background="Transparent">
+            <Border Classes="lib-thumb" Margin="0,0,10,0" VerticalAlignment="Center">
+              <TextBlock Text="✎" Classes="faint" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+              <TextBlock Classes="item-title" Text="{Binding Asset.Name}" TextTrimming="CharacterEllipsis" FontSize="13" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Classes="faint" FontSize="11" Text="{Binding Asset.KindLabel}" />
+                <TextBlock Classes="faint" FontSize="11" Text="·" />
+                <TextBlock Classes="faint" FontSize="11" Text="{Binding Asset.StepText}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+        </DataTemplate>
+      </ListBox.DataTemplates>
+    </ListBox>
+  </DockPanel>
+</UserControl>
