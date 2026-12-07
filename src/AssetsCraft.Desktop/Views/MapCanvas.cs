@@ -76,8 +76,6 @@ internal static class CanvasPaint
     // collision: ground walls, cells blocked by hand, cells freed by hand, boxes in pixels
     // keyboard badge: who gets WASD (this map / a text box / nobody)
     public static readonly IPen KeysFramePen = new Pen(new SolidColorBrush(Color.FromArgb(0xd0, 0x00, 0x71, 0xe3)), 2);
-    public static readonly IBrush KeysOnBack = new SolidColorBrush(Color.FromRgb(0x00, 0x71, 0xe3));
-    public static readonly IBrush KeysOnFore = new SolidColorBrush(Color.FromRgb(0xff, 0xff, 0xff));
     public static readonly IBrush KeysTypingBack = new SolidColorBrush(Color.FromArgb(0xee, 0xff, 0xa8, 0x2e));
     public static readonly IBrush KeysTypingFore = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16));
     public static readonly IBrush KeysOffBack = new SolidColorBrush(Color.FromArgb(0xee, 0xff, 0xff, 0xff));
@@ -416,7 +414,7 @@ public sealed class MapCanvas : Control
     }
 
     /// <summary>
-    /// Who gets WASD right now: this map (lime frame + "WASD move a câmera"), a text box (amber "digitando"),
+    /// Who gets WASD right now: this map (frame only), a text box (amber "digitando"),
     /// or nobody yet (grey hint). Drawn over the view's bottom-left corner.
     /// </summary>
     private void DrawKeyboardBadge(DrawingContext context, Rect bounds)
@@ -426,12 +424,11 @@ public sealed class MapCanvas : Control
         IBrush back, fore;
         if (WasdActive)
         {
+            // the frame alone says the map has the keys
             context.DrawRectangle(null, CanvasPaint.KeysFramePen, bounds.Deflate(1));
-            text = _wasd.Count > 0 ? "WASD · movendo a câmera" : "WASD move a câmera deste mapa";
-            back = CanvasPaint.KeysOnBack;
-            fore = CanvasPaint.KeysOnFore;
+            return;
         }
-        else if (TextBoxHasFocus)
+        if (TextBoxHasFocus)
         {
             text = IsPointerOver ? "Teclas vão para o campo de texto · clique no mapa para WASD" : "Digitando no campo de texto · WASD não move o mapa";
             back = CanvasPaint.KeysTypingBack;
@@ -719,7 +716,13 @@ public sealed class MapCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        Focus();
+        // a click on the unfocused map only focuses it; the next click acts on the tiles
+        if (!IsFocused)
+        {
+            Focus();
+            e.Handled = true;
+            return;
+        }
         var point = e.GetCurrentPoint(this);
         var props = point.Properties;
         _press = point.Position;
