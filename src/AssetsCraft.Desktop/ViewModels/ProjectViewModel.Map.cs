@@ -29,11 +29,14 @@ public sealed record MapZoomChoice(double Value, string Label)
 /// <summary>Map conversations: the version is a whole map (layers + tileset + files in the game's format).</summary>
 public sealed partial class ProjectViewModel
 {
+    /// <summary>The zoom levels of the map (Tiled's list), wheel and +/- step through them.</summary>
+    public static readonly double[] MapZoomLevels =
+        [0.015625, 0.03125, 0.0625, 0.125, 0.25, 0.33, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5.5, 8, 11, 16, 23, 32, 45, 64, 90, 128, 180, 256];
+
     public static readonly MapZoomChoice[] MapZoomChoices =
-    [
-        new(0, "Ajustar"), new(0.25, "25%"), new(0.5, "50%"), new(1, "100%"), new(2, "200%"),
-        new(3, "300%"), new(4, "400%"), new(6, "600%"), new(8, "800%"),
-    ];
+        [new(0, "Ajustar"), .. MapZoomLevels.Select(z => new MapZoomChoice(z, ZoomLabel(z)))];
+
+    public static string ZoomLabel(double z) => (z * 100).ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + " %";
 
     public static readonly string[] MapTabs = ["Mapa", "Tileset", "Tile"];
 
@@ -71,7 +74,7 @@ public sealed partial class ProjectViewModel
     public MapZoomChoice? SelectedMapZoom
     {
         get => MapZoomChoices.FirstOrDefault(z => Math.Abs(z.Value - MapZoom) < 1e-6)
-               ?? new MapZoomChoice(MapZoom, $"{MapZoom * 100:0}%");
+               ?? new MapZoomChoice(MapZoom, ZoomLabel(MapZoom));
         set
         {
             if (value is not null && Math.Abs(value.Value - MapZoom) > 1e-6) MapZoom = value.Value;
@@ -85,7 +88,7 @@ public sealed partial class ProjectViewModel
     private int _selectedTile = -1;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TileHoverText))]
+    [NotifyPropertyChangedFor(nameof(TileHoverText), nameof(TileGridStatus))]
     private int _hoverTile = -1;
 
     public bool HasSelectedTile => Map is not null && SelectedTile >= 0 && SelectedTile < Map.TileCount;
@@ -103,9 +106,14 @@ public sealed partial class ProjectViewModel
 
     partial void OnMapSelectionChanged(IReadOnlyList<MapArea>? value)
     {
+        // the fill tools stay inside the selection: their preview follows it
+        ForgetRegion();
+        RefreshBrush();
         // clicking one cell also picks its tile (tileset/tile tabs and the highlight follow)
         if (value?.LastOrDefault() is { IsCell: true } c && Map is { } m && m.TopLayerAt(c.X, c.Y, IsLayerVisible) is { } layer)
+        {
             SelectedTile = m.TileAt(layer, c.X, c.Y);
+        }
     }
 
     private bool IsLayerVisible(MapLayer l) => !HiddenLayers.Contains(l.Name);
@@ -116,10 +124,8 @@ public sealed partial class ProjectViewModel
         get
         {
             if (Map is not { } m || MapHover is not { } h)
-                return Map is null ? ""
-                    : IsCollisionMode ? "Colisão: esquerdo = aplicar · direito = o contrário (apaga caixa) · Ctrl+Z · B bloquear · L liberar · C caixa · Delete · Espaço/WASD = mover"
-                    : IsPainting ? "Pintar: esquerdo = pintar · direito = conta-gotas · Ctrl+Z = desfazer · B lápis · R retângulo · F balde · E borracha · Espaço/WASD = mover"
-                    : "Esquerdo = selecionar · Shift+esquerdo = tirar · direito = editar o tile · Espaço+arrastar ou WASD = mover · roda = zoom";
+                return Map is null ? "" : MapToolHint + " · Espaço+arrastar ou botão do meio move · setas rolam · " +
+                                          (Appearance.WheelZooms ? "roda = zoom" : "Ctrl+roda = zoom");
             var parts = new List<string> { $"{h.X}, {h.Y}" };
             foreach (var l in m.Layers.Where(IsLayerVisible))
             {
@@ -131,6 +137,7 @@ public sealed partial class ProjectViewModel
                 parts.Insert(1, level < 0 ? "sem relevo" : $"relevo nível {level}");
             if (Collision is { } c && (ShowCollision || IsCollisionMode))
                 parts.Insert(1, c.ShapeOf(m, h.X, h.Y) switch { 0 => "livre", 1 => "PAREDE", _ => "meio bloco" });
+            if (ToolStatus.Length > 0) parts.Add(ToolStatus);
             return string.Join(" · ", parts);
         }
     }
@@ -196,9 +203,8 @@ public sealed partial class ProjectViewModel
                 MapSelection = kept.Count == 0 ? null : kept;
             }
         }
-        if (IsPainting || HasPendingPaint) RefreshPaintChoices();
-        else if (Map is null) PaintLayerNames.Clear();
-        OnPropertyChanged(nameof(PaintTileText));
+        if (Map is not null) RefreshPaintChoices();
+        else PaintLayerNames.Clear();
         OnPropertyChanged(nameof(SelectedTileText));
         OnPropertyChanged(nameof(SelectedTileUses));
         OnPropertyChanged(nameof(HasSelectedTile));
@@ -307,7 +313,7 @@ public sealed partial class ProjectViewModel
         string Note(string dest) =>
             Project.SentFiles.Any(f => System.IO.Path.GetFullPath(f.Path) == System.IO.Path.GetFullPath(dest)) ? " (substitui o envio anterior)"
             : File.Exists(dest) ? " (já existe: o app guarda uma cópia)" : "";
-        // many files in one folder (the chunks of a baked map) read as one line
+        // many files in one folder (a map's tile layer XMLs) read as one line
         var lines = plan.GroupBy(p => System.IO.Path.GetDirectoryName(p.Dest) ?? "").SelectMany(g => g.Count() > 4
             ? [$"• {Rel(g.Key)}/ ({g.Count()} arquivos{(g.All(p => Note(p.Dest).Length > 0) ? Note(g.First().Dest) : "")})"]
             : g.Select(p => "• " + Rel(p.Dest) + Note(p.Dest)));
@@ -317,7 +323,7 @@ public sealed partial class ProjectViewModel
         return $"Copia {plan.Count} {(plan.Count == 1 ? "arquivo" : "arquivos")} da {version.VersionLabel} para o projeto {game.Name}:\n" +
                string.Join("\n", lines) +
                (dropped.Count > 0 ? $"\n\nO envio anterior de {string.Join(", ", dropped)} sai do jogo." : "") +
-               "\n\nO app não edita o Content.mgcb nem o código. Dá para desfazer com “Remover do jogo”.";
+               "\n\nArquivos novos entram no Content.mgcb (senão o build do jogo os deixa de fora); o app não mexe no código. Dá para desfazer com “Remover do jogo”.";
     }
 
     /// <summary>Copies the map PNG and every exported file of the selected version into a folder.</summary>

@@ -45,7 +45,11 @@ public sealed partial class ProjectViewModel
     [RelayCommand]
     private void SelectPaintLayer(MapLayerToggle? layer)
     {
-        if (layer is not null) PaintLayer = layer.Name;
+        if (layer is null) return;
+        // the generated collision layer is edited in the Colisão view, not painted
+        if (IsCollisionLayerName(layer.Name)) { MapViewMode = MapViewMode.Collision; return; }
+        PaintLayer = layer.Name;
+        if (MapTool == MapTool.CollisionBox) MapTool = MapTool.Stamp;
     }
 
     [RelayCommand]
@@ -94,7 +98,7 @@ public sealed partial class ProjectViewModel
             after: () => PaintLayer = name);
     }
 
-    /// <summary>"visible": false in the source: kept in the file, not drawn in the render (nor in the baked map).</summary>
+    /// <summary>"visible": false in the source: kept in the file, not drawn in the render (nor in the map's XML tile layers).</summary>
     [RelayCommand]
     private Task ToggleLayerInRender()
     {
@@ -108,12 +112,6 @@ public sealed partial class ProjectViewModel
 
     private async Task EditLayersAsync(Action<string> edit, string visible, string forClaude, Action? after = null)
     {
-        if (HasPendingPaint)
-        {
-            PaintStatus = "Aplique ou descarte a pintura pendente antes de mexer nas camadas.";
-            PaintFailed = true;
-            return;
-        }
         var why = Map is null ? "Sem mapa."
             : IsBusy ? "Espere o Claude terminar."
             : IsApplyingPaint || IsEditingLayers ? "Aguarde a mudança anterior."
@@ -130,11 +128,9 @@ public sealed partial class ProjectViewModel
         PaintStatus = visible + " · renderizando…";
         try
         {
-            var (ok, output) = await Task.Run(async () =>
-            {
-                edit(file);
-                return await MapEditor.RenderAsync(Project.Path, source);
-            });
+            await Task.Run(() => edit(file));
+            NoteOwnWrite(file);
+            var (ok, output) = await Task.Run(() => MapEditor.RenderAsync(Project.Path, source));
             if (!ok)
             {
                 PaintStatus = "A mudança foi gravada no map.json, mas o render falhou: " + LastLines(output, 3);

@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.MapToolStrip"
+             x:DataType="vm:ProjectViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.strip Button.tb">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Border.strip Border.hsep">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="6,4" />
+      <Setter Property="Background" Value="{DynamicResource Graphite}" />
+    </Style>
+  </UserControl.Styles>
+  <!-- the tool box, Tiled's tools in Tiled's order and keys; the view and the palette say what they paint -->
+  <Border Classes="tbgroup strip" CornerRadius="12" Padding="3" VerticalAlignment="Top">
+    <StackPanel Spacing="1">
+      <Button Classes="tb" Classes.on="{Binding IsStampTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Stamp"
+              ToolTip.Tip="Carimbo (B): pinta o carimbo · Shift+clique linha · Ctrl+Shift elipse · botão direito arrasta para capturar">
+        <Path Classes="tbi" Data="M6,2 h4 v4 h-1 v2 h4.5 v3 h-11 v-3 h4.5 v-2 h-1 z M2.5,14 h11" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsTerrainTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Terrain"
+              ToolTip.Tip="Terreno (T): pinta o material escolhido (grama, água, trilha…) · botão direito pega o material da célula">
+        <Path Classes="tbi" Data="M1,13.5 L5.5,6 L8,9.5 L10.5,4.5 L15,13.5 Z" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsBucketTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Bucket"
+              ToolTip.Tip="Balde (F): preenche a região ligada · Shift preenche a seleção ou a camada">
+        <Path Classes="tbi" Data="M3,7 l5,-5 l6,6 l-5,5 z M3,7 h11 M14,11 c1,2 2,3 1,4 c-1,1 -2,0 -1,-4" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsShapeFillTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Shape"
+              ToolTip.Tip="Forma (P): retângulo ou círculo · Shift quadrado · Alt do centro">
+        <Path Classes="tbi" Data="M2,2.5 h7 v7 h-7 z M11,7 a3.5,3.5 0 1 1 -0.01,0 z" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsEraserTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Eraser"
+              ToolTip.Tip="Borracha (E) · botão direito arrasta uma área · Shift todas as camadas">
+        <Path Classes="tbi" Data="M6,14 l-4,-4 l7,-7 l5,5 l-6,6 z M5,7 l5,5 M6,14 h8" />
+      </Button>
+      <Border Classes="hsep" />
+      <Button Classes="tb" Classes.on="{Binding IsRectSelectTool}" Command="{Binding SetMapToolCommand}" CommandParameter="RectSelect"
+              ToolTip.Tip="Seleção retangular (R) · Shift soma · Ctrl tira · Ctrl+Shift cruza">
+        <Path Classes="tbi" Data="M2,5 v-3 h3 M11,2 h3 v3 M14,11 v3 h-3 M5,14 h-3 v-3 M7,2 h2 M7,14 h2 M2,7 v2 M14,7 v2" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsMagicWandTool}" Command="{Binding SetMapToolCommand}" CommandParameter="MagicWand"
+              ToolTip.Tip="Varinha mágica (W): a região ligada igual à célula">
+        <Path Classes="tbi" Data="M2,14 L10,6 M11.5,1.5 v3 M13,3 h-3 M14,7 l-1,-1 M8,2 l1,1" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsSameTileTool}" Command="{Binding SetMapToolCommand}" CommandParameter="SameTile"
+              ToolTip.Tip="Selecionar mesmo tile (S): todas as células iguais da camada">
+        <Path Classes="tbi" Data="M2,2 h5 v5 h-5 z M9,9 h5 v5 h-5 z M9,3 h5 M9,6 h5 M2,10 h5 M2,13 h5" />
+      </Button>
+      <Button Classes="tb" Classes.on="{Binding IsCollisionBoxTool}" Command="{Binding SetMapToolCommand}" CommandParameter="CollisionBox"
+              IsVisible="{Binding IsCollisionView}" ToolTip.Tip="Caixa de colisão (C): arraste uma caixa em pixels (casas, cercas, pedras)">
+        <Path Classes="tbi" Data="M4,4 h8 v8 h-8 z M1.5,1.5 h3 M1.5,1.5 v3 M14.5,14.5 h-3 M14.5,14.5 v-3" />
+      </Button>
+      <Border Classes="hsep" />
+      <Button Classes="tb" Command="{Binding UndoMapToolCommand}" ToolTip.Tip="Desfazer (Ctrl+Z)">
+        <Path Classes="tbi" Data="M5.5,3 l-3,3 l3,3 M2.5,6 h7 a3.5,3.5 0 0 1 0,7 h-3" />
+      </Button>
+      <Button Classes="tb" Command="{Binding RedoMapToolCommand}" ToolTip.Tip="Refazer (Ctrl+Y ou Ctrl+Shift+Z)">
+        <Path Classes="tbi" Data="M10.5,3 l3,3 l-3,3 M13.5,6 h-7 a3.5,3.5 0 0 0 0,7 h3" />
+      </Button>
+    </StackPanel>
+  </Border>
+</UserControl>

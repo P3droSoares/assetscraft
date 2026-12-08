@@ -85,7 +85,8 @@
           </MenuItem>
 
           <MenuItem Header="_Editar">
-            <MenuItem Header="Desfazer pintura" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoPaintCommand}" IsEnabled="{Binding IsMapConv}" />
+            <MenuItem Header="Desfazer no mapa" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoMapToolCommand}" IsEnabled="{Binding IsMapConv}" />
+            <MenuItem Header="Refazer no mapa" InputGesture="Ctrl+Y" Command="{Binding Conv.RedoMapToolCommand}" IsEnabled="{Binding IsMapConv}" />
             <Separator />
             <MenuItem Header="_Renomear" InputGesture="F2" Command="{Binding RenameSelectedCommand}" IsEnabled="{Binding HasSelectedAsset}" />
             <MenuItem Header="E_xcluir…" Command="{Binding DeleteAssetCommand}" IsEnabled="{Binding HasSelectedAsset}" />
@@ -160,10 +161,6 @@
             <MenuItem Header="Abrir versão no app padrão" Command="{Binding Conv.OpenSpriteExternallyCommand}" IsEnabled="{Binding HasConv}" />
             <MenuItem Header="Mostrar versão na pasta" Command="{Binding Conv.ShowInFolderCommand}" IsEnabled="{Binding HasConv}" />
             <Separator />
-            <MenuItem Header="Integrar mapa assado…" Command="{Binding IntegrateBakedCommand}" IsEnabled="{Binding HasGame}" />
-            <MenuItem Header="Cancelar integração" Command="{Binding CancelIntegrateCommand}" />
-            <MenuItem Header="Log da integração" Command="{Binding OpenIntegrateLogCommand}" IsEnabled="{Binding HasIntegrateLog}" />
-            <Separator />
             <MenuItem Header="Configurações do projeto…" Command="{Binding OpenGameSettingsCommand}" IsEnabled="{Binding HasGame}" />
           </MenuItem>
 
@@ -183,21 +180,33 @@
           </MenuItem>
 
           <MenuItem Header="_Mapa" IsEnabled="{Binding IsMapConv}">
-            <MenuItem Header="_Pincel" InputGesture="P" Command="{Binding OpenMapPainterForCurrentCommand}" />
-            <MenuItem Header="Pincel de _colisão" Command="{Binding Conv.OpenToolCommand}" CommandParameter="collision" />
-            <MenuItem Header="Pincel de _relevo" Command="{Binding Conv.OpenToolCommand}" CommandParameter="relief" />
+            <MenuItem Header="_Pintar o mapa" Command="{Binding OpenMapPainterForCurrentCommand}" />
+            <MenuItem Header="Pintar a _colisão" Command="{Binding Conv.OpenToolCommand}" CommandParameter="collision" />
+            <MenuItem Header="Pintar o _relevo" Command="{Binding Conv.OpenToolCommand}" CommandParameter="relief" />
             <MenuItem Header="Mostrar colisão no mapa" ToggleType="CheckBox" IsChecked="{Binding Conv.ShowCollision}" />
             <Separator />
-            <MenuItem Header="Selecionar" InputGesture="V" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Select" />
-            <MenuItem Header="Lápis" InputGesture="B" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Brush" />
-            <MenuItem Header="Retângulo" InputGesture="R" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Rect" />
-            <MenuItem Header="Balde" InputGesture="F" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Fill" />
+            <MenuItem Header="Carimbo" InputGesture="B" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Stamp" />
+            <MenuItem Header="Terreno" InputGesture="T" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Terrain" />
+            <MenuItem Header="Balde" InputGesture="F" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Bucket" />
+            <MenuItem Header="Forma" InputGesture="P" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Shape" />
             <MenuItem Header="Borracha" InputGesture="E" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Eraser" />
-            <MenuItem Header="Conta-gotas" InputGesture="I" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="Picker" />
+            <MenuItem Header="Seleção retangular" InputGesture="R" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="RectSelect" />
+            <MenuItem Header="Varinha mágica" InputGesture="W" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="MagicWand" />
+            <MenuItem Header="Selecionar mesmo tile" InputGesture="S" Command="{Binding Conv.SetMapToolCommand}" CommandParameter="SameTile" />
+            <MenuItem Header="Destacar a camada atual" InputGesture="H" ToggleType="CheckBox" IsChecked="{Binding Conv.HighlightCurrentLayer}" />
             <Separator />
-            <MenuItem Header="Desfazer pintura" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoPaintCommand}" />
-            <MenuItem Header="Descartar pintura" Command="{Binding Conv.DiscardPaintCommand}" />
-            <MenuItem Header="Aplicar pintura" InputGesture="Ctrl+S" Command="{Binding Conv.ApplyPaintCommand}" />
+            <MenuItem Header="Desfazer" InputGesture="Ctrl+Z" Command="{Binding Conv.UndoMapToolCommand}" />
+            <MenuItem Header="Refazer" InputGesture="Ctrl+Y" Command="{Binding Conv.RedoMapToolCommand}" />
+            <MenuItem Header="Salvar mapa" InputGesture="Ctrl+S" Command="{Binding Conv.SaveMapCommand}" />
+            <Separator />
+            <MenuItem Header="Selecionar tudo" InputGesture="Ctrl+A" Command="{Binding Conv.SelectAllCellsCommand}" />
+            <MenuItem Header="Selecionar nada" InputGesture="Ctrl+Shift+A" Command="{Binding Conv.SelectNoCellsCommand}" />
+            <MenuItem Header="Inverter seleção" InputGesture="Ctrl+I" Command="{Binding Conv.InvertSelectionCommand}" />
+            <MenuItem Header="Copiar" InputGesture="Ctrl+C" Command="{Binding Conv.CopySelectionCommand}" />
+            <MenuItem Header="Recortar" InputGesture="Ctrl+X" Command="{Binding Conv.CutSelectionCommand}" />
+            <MenuItem Header="Colar (vira o carimbo)" InputGesture="Ctrl+V" Command="{Binding Conv.PasteStampCommand}" />
+            <MenuItem Header="Colar no lugar" InputGesture="Ctrl+Shift+V" Command="{Binding Conv.PasteInPlaceCommand}" />
+            <MenuItem Header="Apagar a seleção" InputGesture="Delete" Command="{Binding Conv.DeleteSelectionCommand}" />
             <Separator />
             <MenuItem Header="Usar seleção no pedido" Command="{Binding Conv.UseMapSelectionCommand}" />
             <MenuItem Header="Limpar seleção" Command="{Binding Conv.ClearMapSelectionCommand}" />
@@ -250,7 +259,7 @@
               </Border>
               <Border Classes="tbgroup">
                 <StackPanel Orientation="Horizontal" Spacing="0">
-                <Button Classes="tb" Command="{Binding Conv.UndoPaintCommand}" IsEnabled="{Binding IsMapConv}" ToolTip.Tip="Desfazer pintura (Ctrl+Z)">
+                <Button Classes="tb" Command="{Binding Conv.UndoMapToolCommand}" IsEnabled="{Binding IsMapConv}" ToolTip.Tip="Desfazer no mapa (Ctrl+Z)">
                   <Path Classes="tbi" Data="M5.5,3 l-3,3 l3,3 M2.5,6 h7 a3.5,3.5 0 0 1 0,7 h-3" />
                 </Button>
                 <Button Classes="tb" Command="{Binding Conv.RefreshFilesCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Atualizar arquivos (Ctrl+R)">
@@ -311,9 +320,6 @@
                 <StackPanel Orientation="Horizontal" Spacing="0">
                 <Button Classes="tb" Command="{Binding StopGameCommand}" ToolTip.Tip="Parar o jogo (Shift+F5)">
                   <Border Width="10" Height="10" CornerRadius="2.5" Background="{DynamicResource Glyph}" />
-                </Button>
-                <Button Classes="tb" Command="{Binding IntegrateBakedCommand}" IsEnabled="{Binding HasGame}" ToolTip.Tip="{Binding IntegrateTip}">
-                  <Path Classes="tbi" Data="M2.5,2.5 h4 v4 h-4 z M9.5,2.5 h4 v4 h-4 z M2.5,9.5 h4 v4 h-4 z M11.5,9.5 v4 M9.5,11.5 h4" />
                 </Button>
                 <Button Classes="tb" Command="{Binding Conv.SendToGameCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Enviar ao jogo (Ctrl+Shift+E)">
                   <Path Classes="tbi" Data="M14.5,1.5 l-13,5.5 l5.5,2 l2,5.5 z M7,9 l7.5,-7.5" />
@@ -427,7 +433,7 @@
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16" MaxWidth="520" IsVisible="{Binding ShowDevWelcome}">
         <TextBlock Classes="heading" Text="Programe o jogo conversando" HorizontalAlignment="Center" />
         <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
-                   Text="{Binding GameName, StringFormat='O Claude trabalha direto no código de {0}: mecânicas, sistemas, telas e correções. Ele compila para conferir; você testa com Abrir jogo e revisa pelo git.'}" />
+                   Text="{Binding GameName, StringFormat='O Claude trabalha direto no código de {0}: mecânicas, sistemas, telas e correções. Ele compila para conferir; você testa com Executar (F5) e revisa pelo git.'}" />
         <Button Classes="primary" HorizontalAlignment="Center" Content="Nova conversa de código" Command="{Binding NewDevCommand}" />
       </StackPanel>
 

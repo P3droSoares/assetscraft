@@ -130,6 +130,16 @@
                     </Button.Flyout>
                   </Button>
                   <Border Width="1" Height="14" Background="{DynamicResource Graphite}" Margin="4,0" />
+                  <!-- context of the Claude session: a click compacts it (/compact; also automatic above the limit) -->
+                  <Button Classes="text" Command="{Binding CompactCommand}" ToolTip.Tip="{Binding ContextTip}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Width="6" Height="6" CornerRadius="3" VerticalAlignment="Center"
+                              Background="{DynamicResource LaunchOrange}" IsVisible="{Binding IsContextHeavy}" />
+                      <TextBlock Text="Compactar" FontSize="12" Foreground="{DynamicResource Fog}" />
+                      <TextBlock Text="{Binding ContextText, StringFormat='· {0}'}" FontSize="12" Foreground="{DynamicResource Ash}" />
+                    </StackPanel>
+                  </Button>
+                  <Border Width="1" Height="14" Background="{DynamicResource Graphite}" Margin="4,0" />
                   <Border Classes="kbd"><TextBlock Text="↵" /></Border>
                   <TextBlock Classes="faint" FontSize="12" Text="enviar" VerticalAlignment="Center" />
                 </StackPanel>
@@ -326,7 +336,7 @@
           <StackPanel Spacing="6">
             <TextBlock Classes="label-strong" Text="Como funciona" />
             <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
-                       Text="O Claude lê e edita o código do jogo e compila para conferir. Ele não roda o jogo nem faz commit: teste com Abrir jogo e revise as mudanças pelo git antes de commitar." />
+                       Text="O Claude lê e edita o código do jogo e compila para conferir. Ele não roda o jogo nem faz commit: teste com Executar (F5) e revise as mudanças pelo git antes de commitar." />
             <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
                        Text="Arte nova (sprites, mapas) se cria na seção Assets e chega ao jogo pelo Enviar ao jogo." />
           </StackPanel>
@@ -360,6 +370,8 @@
           <Button Classes="text" HorizontalAlignment="Center" FontSize="12" Content="{Binding SecondarySendLabel}"
                   Command="{Binding SendToGameCommand}" IsVisible="{Binding ShowSecondarySend}"
                   ToolTip.Tip="{Binding SendTarget, StringFormat='Copia o PNG desta versão para {0}'}" />
+          <CheckBox HorizontalAlignment="Center" FontSize="12" MinHeight="0" Padding="4,0" Content="Enviar sozinho cada versão nova"
+                    IsChecked="{Binding AutoSendToGame}" IsVisible="{Binding CanAutoSend}" ToolTip.Tip="{Binding AutoSendHint}" />
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
             <Ellipse Classes="sent-dot" IsVisible="{Binding IsSentToGame}" />
             <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding SentInfo}" />
@@ -589,23 +601,35 @@
     </views:DockPane>
 
     <!-- ======================= side (maps): the map in real size, its tileset and one tile ======================= -->
-    <views:DockPane PaneId="map" Title="Mapa" DefaultSide="Right" DefaultSize="600">
+    <views:DockPane PaneId="map" Title="Mapa" DefaultSide="Right" DefaultSize="760">
     <DockPanel>
-      <Border DockPanel.Dock="Bottom" Classes="cta" IsVisible="{Binding HasSelection}">
+      <!-- footer: where this version is and the one action that takes it to the game, compact and on one line -->
+      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Graphite}" BorderThickness="0,1,0,0" Padding="12,8"
+              Background="{DynamicResource Carbon}" IsVisible="{Binding HasSelection}">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Spacing="4" Margin="12,0,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-              <Ellipse Classes="sent-dot" IsVisible="{Binding IsSentToGame}" />
-              <TextBlock Classes="faint" FontSize="11" Text="{Binding SentInfo}" />
-            </StackPanel>
-            <Button Classes="text" HorizontalAlignment="Right" FontSize="12" Content="Remover do jogo"
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <CheckBox FontSize="12" MinHeight="0" Padding="4,0" Content="Enviar sozinho" IsChecked="{Binding AutoSendToGame}"
+                      IsVisible="{Binding CanAutoSend}" ToolTip.Tip="{Binding AutoSendHint}" VerticalAlignment="Center" />
+            <Button Classes="text" FontSize="12" Padding="6,4" Content="Remover do jogo"
                     Command="{Binding RemoveFromGameCommand}" IsVisible="{Binding IsSentToGame}"
                     ToolTip.Tip="Desfaz o envio: apaga os arquivos do mapa do projeto do jogo e devolve o que estava lá antes" />
+            <Button Classes="primary" FontSize="12" Padding="14,5" Command="{Binding PrimaryActionCommand}" IsEnabled="{Binding !IsBusy}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Width="11" Height="11" Stretch="Uniform" Stroke="White" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+                      Data="M6,11 V1 M2,5 L6,1 L10,5" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding PrimaryActionLabel}" VerticalAlignment="Center" />
+              </StackPanel>
+              <ToolTip.Tip>
+                <StackPanel Spacing="4" MaxWidth="420">
+                  <TextBlock TextWrapping="Wrap" Text="{Binding PrimaryActionHint}" />
+                  <TextBlock TextWrapping="Wrap" Classes="faint" FontSize="11" Text="{Binding MapFilesText, StringFormat='Arquivos: {0}'}" />
+                </StackPanel>
+              </ToolTip.Tip>
+            </Button>
           </StackPanel>
-          <StackPanel Spacing="6">
-            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryActionCommand}" IsEnabled="{Binding !IsBusy}" />
-            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding PrimaryActionHint}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Ellipse Classes="sent-dot" IsVisible="{Binding IsSentToGame}" VerticalAlignment="Center" />
+            <TextBlock Classes="faint" FontSize="11" Text="{Binding SentInfo}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           </StackPanel>
         </DockPanel>
       </Border>
@@ -676,110 +700,18 @@
             </ListBox>
           </DockPanel>
 
-          <!-- tools of each tab -->
-          <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0" IsVisible="{Binding HasMap}">
-            <!-- map -->
-            <StackPanel Spacing="8" IsVisible="{Binding IsMapTab}">
-              <DockPanel>
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <!-- layers: one flyout with eye toggles, top layer first -->
-                  <Button Classes="tool" IsVisible="{Binding HasManyMapLayers}" ToolTip.Tip="Mostrar/ocultar camadas na visão">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Path Width="12" Height="12" Stretch="Uniform" Stroke="{DynamicResource Mist}" StrokeThickness="1.3" VerticalAlignment="Center"
-                            Data="M8,1 l7,4 l-7,4 l-7,-4 z M1,8 l7,4 l7,-4 M1,11 l7,4 l7,-4" />
-                      <TextBlock Text="Camadas" />
-                      <Path Width="7" Height="4" Stretch="Uniform" Stroke="{DynamicResource Fog}" StrokeThickness="1.2" VerticalAlignment="Center" Data="M0,0 L4,4 L8,0" />
-                    </StackPanel>
-                    <Button.Flyout>
-                      <Flyout Placement="TopEdgeAlignedLeft">
-                        <StackPanel Width="230" Spacing="0">
-                          <DockPanel Margin="10,4,6,6">
-                            <Button DockPanel.Dock="Right" Classes="text" FontSize="11" Padding="6,2" Content="todas" Command="{Binding ShowAllLayersCommand}" />
-                            <TextBlock Classes="label-strong" Text="Camadas" VerticalAlignment="Center" />
-                          </DockPanel>
-                          <StackPanel Orientation="Horizontal" Spacing="0" Margin="6,0,6,6">
-                            <Button Classes="tb" ToolTip.Tip="Nova camada acima da selecionada">
-                              <Path Classes="tbi" Data="M8,2.5 v11 M2.5,8 h11" />
-                              <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedLeft">
-                                  <StackPanel Spacing="8" Width="220">
-                                    <TextBlock Classes="label-strong" Text="Nova camada" />
-                                    <TextBox Text="{Binding NewLayerName}" Watermark="nome (ex.: detalhes)" />
-                                    <Button Classes="primary" HorizontalAlignment="Right" Content="Criar" Command="{Binding AddLayerCommand}" />
-                                  </StackPanel>
-                                </Flyout>
-                              </Button.Flyout>
-                            </Button>
-                            <Button Classes="tb" Command="{Binding MoveLayerCommand}" CommandParameter="1" ToolTip.Tip="Subir a camada do pincel">
-                              <Path Classes="tbi" Data="M8,13 v-10 M4,7 l4,-4 l4,4" />
-                            </Button>
-                            <Button Classes="tb" Command="{Binding MoveLayerCommand}" CommandParameter="-1" ToolTip.Tip="Descer a camada do pincel">
-                              <Path Classes="tbi" Data="M8,3 v10 M4,9 l4,4 l4,-4" />
-                            </Button>
-                            <Button Classes="tb" ToolTip.Tip="Renomear a camada do pincel">
-                              <Path Classes="tbi" Data="M2.5,11.5 h3 l7.5,-7.5 l-3,-3 l-7.5,7.5 z M2.5,14.5 h11" />
-                              <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedLeft">
-                                  <StackPanel Spacing="8" Width="220">
-                                    <TextBlock Classes="label-strong" Text="Renomear camada" />
-                                    <TextBox Text="{Binding RenameLayerTo}" />
-                                    <Button Classes="primary" HorizontalAlignment="Right" Content="Renomear" Command="{Binding RenameLayerCommand}" />
-                                  </StackPanel>
-                                </Flyout>
-                              </Button.Flyout>
-                            </Button>
-                            <Button Classes="tb" Command="{Binding ToggleLayerInRenderCommand}" ToolTip.Tip="Mostrar/ocultar a camada do pincel no render (e no jogo)">
-                              <Path Classes="tbi" Data="M1.5,8 c3,-5 10,-5 13,0 c-3,5 -10,5 -13,0 z M8,6.2 a1.8,1.8 0 1 0 0.01,0 M2.5,13.5 l11,-11" />
-                            </Button>
-                            <Button Classes="tb" Command="{Binding DeleteLayerCommand}" ToolTip.Tip="Excluir a camada do pincel">
-                              <Path Classes="tbi" Data="M2.5,4.5 h11 M6,4.5 v-2 h4 v2 M4,4.5 l1,9 h6 l1,-9" />
-                            </Button>
-                            <Arc Classes="spinner" Width="12" Height="12" Margin="6,0,0,0" IsVisible="{Binding IsEditingLayers}" />
-                          </StackPanel>
-                          <ItemsControl ItemsSource="{Binding MapLayers}">
-                            <ItemsControl.ItemsPanel>
-                              <ItemsPanelTemplate><views:ReversedStackPanel /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="vm:MapLayerToggle">
-                                <Border Classes="layer-row">
-                                  <DockPanel>
-                                    <ToggleButton DockPanel.Dock="Left" Classes="eye" IsChecked="{Binding IsVisible}" ToolTip.Tip="Mostrar/ocultar">
-                                      <Panel>
-                                        <Path Classes="eye-on" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 z M8,6 a2,2 0 1 0 0.01,0" />
-                                        <Path Classes="eye-off" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 z M2,14 l12,-12" />
-                                      </Panel>
-                                    </ToggleButton>
-                                    <TextBlock DockPanel.Dock="Right" Classes="faint" FontSize="10" Text="{Binding Badge}" VerticalAlignment="Center" Margin="6,0,8,0" />
-                                    <Button Classes="text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,7"
-                                            Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).SoloLayerCommand}" CommandParameter="{Binding}"
-                                            ToolTip.Tip="Ver só esta camada">
-                                      <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                    </Button>
-                                  </DockPanel>
-                                </Border>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                      </Flyout>
-                    </Button.Flyout>
-                  </Button>
+          <!-- under the map: pending paint, selection, cursor -->
+          <views:MapStatusBar DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <views:MapStatusBar.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsMapTab" />
+                <Binding Path="HasMap" />
+              </MultiBinding>
+            </views:MapStatusBar.IsVisible>
+          </views:MapStatusBar>
 
-                </StackPanel>
-              </DockPanel>
-              <TextBlock Classes="mono faint" FontSize="11" Text="{Binding MapHoverText}" TextTrimming="CharacterEllipsis" />
-              <Border Classes="notice" Padding="10,6" IsVisible="{Binding HasMapSelection}">
-                <DockPanel>
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-                    <Button Classes="primary" FontSize="12" Padding="10,4" Content="Usar no pedido" Command="{Binding UseMapSelectionCommand}"
-                            ToolTip.Tip="Cita esta seleção na mensagem, para o Claude mudar só ali" />
-                    <Button Classes="text" FontSize="11" Padding="6,4" Content="✕" Command="{Binding ClearMapSelectionCommand}" ToolTip.Tip="Limpar seleção (Esc)" />
-                  </StackPanel>
-                  <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding MapSelectionText}" />
-                </DockPanel>
-              </Border>
-            </StackPanel>
+          <!-- tools of the other tabs -->
+          <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0" IsVisible="{Binding HasMap}">
             <!-- tileset -->
             <StackPanel Spacing="6" IsVisible="{Binding IsTilesetTab}">
               <TextBlock Classes="mono faint" FontSize="11" Text="{Binding TileHoverText}" />
@@ -805,7 +737,6 @@
               </StackPanel>
             </DockPanel>
 
-            <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding MapFilesText, StringFormat='Arquivos para o jogo: {0}'}" />
             <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ExportError}"
                        IsVisible="{Binding ExportError, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <Border Classes="notice" IsVisible="{Binding ExportInfo, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -822,7 +753,25 @@
             </views:MapToolsBar.IsVisible>
           </views:MapToolsBar>
 
-          <Panel>
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <views:MapToolStrip Grid.Column="0" Margin="0,0,8,0">
+              <views:MapToolStrip.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsMapTab" />
+                  <Binding Path="HasMap" />
+                </MultiBinding>
+              </views:MapToolStrip.IsVisible>
+            </views:MapToolStrip>
+            <views:MapSidePanel Grid.Column="2" Width="230" Margin="2,0,0,0">
+              <views:MapSidePanel.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsMapTab" />
+                  <Binding Path="HasMap" />
+                  <Binding Path="ShowMapPalette" />
+                </MultiBinding>
+              </views:MapSidePanel.IsVisible>
+            </views:MapSidePanel>
+          <Panel Grid.Column="1">
             <!-- nothing yet -->
             <Border Classes="panel" Padding="18,40" IsVisible="{Binding !HasMap}" BorderBrush="{DynamicResource Smoke}" VerticalAlignment="Center">
               <StackPanel Spacing="6" HorizontalAlignment="Center">
@@ -837,7 +786,7 @@
                                  Document="{Binding Map}" HiddenLayers="{Binding HiddenLayers}" Zoom="{Binding MapZoom}"
                                  ShowGrid="{Binding MapShowGrid}" Backdrop="{Binding Backdrop.Id}"
                                  Selection="{Binding MapSelection}" Hover="{Binding MapHover}"
-                                 Painter="{Binding}" Painting="{Binding IsPainting}"
+                                 Painter="{Binding}"
                                  Collision="{Binding}" ShowCollision="{Binding ShowCollision}" CollisionMode="{Binding IsCollisionMode}"
                                  Relief="{Binding}" ShowRelief="{Binding ShowRelief}" />
                 <ScrollViewer IsVisible="{Binding IsTilesetTab}" Padding="8">
@@ -848,6 +797,7 @@
               </Panel>
             </Border>
           </Panel>
+          </Grid>
         </DockPanel>
       </Border>
     </DockPanel>

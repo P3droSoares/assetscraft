@@ -23,6 +23,12 @@ public sealed record TurnCompletedEvent(
     long? DurationMs,
     int? NumTurns) : ClaudeEvent;
 
+/// <summary>How many tokens of context the last model call read (grows every turn until a new session).</summary>
+public sealed record ContextUsageEvent(int Tokens) : ClaudeEvent;
+
+/// <summary>Claude Code compacted the session (/compact or automatic): the history became a summary.</summary>
+public sealed record CompactedEvent(string? Trigger, int? PreTokens, int? PostTokens) : ClaudeEvent;
+
 public sealed record ProcessExitedEvent(int ExitCode, string StdErrTail) : ClaudeEvent;
 
 /// <summary>Usage-limit snapshot emitted by the CLI while a conversation runs.</summary>

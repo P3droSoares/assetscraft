@@ -17,6 +17,7 @@
 import * as fs from "node:fs/promises";
 import * as fss from "node:fs";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 import vm from "node:vm";
 import {
   SpriteBuild, blank, over, crop, scaleNearest, readPng, writePng, previewImage, autoZoom, snapToGamePalette, parseArgs,
@@ -545,7 +546,7 @@ function applyCellTiles(layer, names, count, W, H) {
 
 /**
  * "tileArt": { "tile": "assets/tiles/x.png" } — new art for a tile of the tileset (app: "Editar todos os iguais"):
- * every cell that uses it changes, in the preview and in the baked map. The image is cut to one tile from its top-left.
+ * every cell that uses it changes, in the preview and in the exported tile layers. The image is cut to one tile from its top-left.
  */
 function applyTileArt(spec, tiles, names, tw, th, baseDir) {
   if (!spec) return;
@@ -675,37 +676,71 @@ async function writeExports(src, ctx) {
     } else if (format === "tileset" || format === "png") {
       // the tileset PNG itself, for the game to load (skip when the map reuses a tileset the game already has)
       await put(spec.file ?? `${src.name}-tiles.png`, await fs.readFile(tilesetFile), spec, "tileset");
-    } else if (format === "baked") {
-      // the ground already drawn, exactly as in the preview, cut in chunks the game draws instead of autotiling
-      // ("mapa assado"): <dest>/baked.json + <dest>/<cx>-<cy>.png. Objects (trees, houses) stay out: the game draws
-      // them standing, sorted with the player.
-      if (!spec.dest) throw new Error(`${where}: "dest" é obrigatório no formato baked (a pasta no jogo, ex.: "maps/baked/${src.name}").`);
-      // default: the visible layers, minus the ones the game draws standing (objects, buildings)
-      const standing = /obj|object|constru|build|predio|prédio|casa|arvore|árvore|tree/i;
-      const names = spec.layers ?? layers.filter((l) => l.visible && !standing.test(l.name)).map((l) => l.name);
-      if (!names.length) throw new Error(`${where}: nenhuma camada para assar (indique "layers").`);
-      const chosen = names.map((n) => layerByName(layers, n, where));
-      const img = blank(W * tw, H * th);
-      for (const l of chosen) over(img, layerImage(l.res, W, H, ctx.tiles, tw, th, ctx.sprite));
-      const chunk = Math.max(tw, Math.min(4096, Math.round((spec.chunk ?? 1024) / tw) * tw));
-      const folder = String(spec.dest).replace(/\\/g, "/").replace(/\/+$/, "");
-      const prefix = slug(spec.file ?? `${src.name}-baked`) || "baked";
-      const chunks = [];
-      for (let y = 0, cy = 0; y < img.h; y += chunk, cy++)
-        for (let x = 0, cx = 0; x < img.w; x += chunk, cx++) {
-          const w = Math.min(chunk, img.w - x), h = Math.min(chunk, img.h - y);
-          const part = crop(img, x, y, w, h);
-          const file = `${cx}-${cy}.png`;
-          const tmp = path.join(exportDir, `${prefix}-${file}`);
-          await writePng(tmp, part);
-          await put(`${prefix}-${file}`, await fs.readFile(tmp), { dest: `${folder}/${file}` }, "baked");
-          chunks.push({ file, x, y, width: w, height: h });
+    } else if (format === "monogame-map" || format === "xml-map") {
+      // the whole map in XML for MonoGame: <file> (<Map>: <Layers> + <Section> per layer/extra + <Collision>) and, per
+      // drawn layer, a Tilemap XML of MonoGameLibrary (Tilemap.FromFile: <Tileset region tileWidth tileHeight>texture
+      // </Tileset><Tiles>indices</Tiles>, -1 = empty) over one tileset PNG. Next to <file> in the game: <name>/…
+      const file = spec.file ?? `${src.name}.xml`;
+      const base = file.replace(/\.xml$/i, "");
+      const dest = spec.dest ? String(spec.dest).replace(/\\/g, "/") : `maps/${file}`;
+      const folder = path.posix.join(path.posix.dirname(dest), base);
+      const texture = spec.texture ?? `${folder}/tileset`;
+      // drawn: the visible layers minus the ones the game draws standing (objects, buildings) and the collision layer
+      const standing = /obj|object|constru|build|predio|prédio|casa|arvore|árvore|tree|colis|collision/i;
+      const drawn = (spec.draw ?? layers.filter((l) => l.visible && !standing.test(l.name)).map((l) => l.name))
+        .map((n) => layerByName(layers, n, where));
+      const region = [0, 0, tilesetImg.w, tilesetImg.h];
+      const tilemapXml = (rows) =>
+        `<?xml version="1.0" encoding="utf-8"?>\n<Tilemap>\n` +
+        `    <Tileset region="${region.join(" ")}" tileWidth="${tw}" tileHeight="${th}">${xmlEscape(texture)}</Tileset>\n` +
+        `    <Tiles>\n${rows.map((r) => "        " + r).join("\n")}\n    </Tiles>\n</Tilemap>`;
+      const layerFiles = [];
+      for (const l of drawn) {
+        const lname = slug(l.name) || "camada";
+        await put(`${base}-${lname}.xml`, tilemapXml(indexRows(l, W, H, { empty: -1, sep: " " })), { dest: `${folder}/${lname}.xml` }, format);
+        layerFiles.push({ name: l.name, file: `${folder}/${lname}.xml` });
+        // tiles stacked on one cell (rules returning a list) go in extra layers above: <layer>-2, <layer>-3…
+        const depth = new Map();
+        const extra = [];
+        for (const st of l.res.stacks) {
+          const k = (depth.get(st.y * W + st.x) ?? 0) + 1;
+          depth.set(st.y * W + st.x, k);
+          (extra[k - 1] ??= new Int32Array(W * H).fill(-1))[st.y * W + st.x] = st.t;
         }
-      const manifest = {
-        version: 1, map: src.name, tileWidth: tw, tileHeight: th, width: W, height: H,
-        pixelWidth: img.w, pixelHeight: img.h, chunk, layers: chosen.map((l) => l.name), chunks,
-      };
-      await put(`${prefix}.json`, JSON.stringify(manifest, null, 2), { dest: `${folder}/baked.json` }, "baked");
+        for (const [k, data] of extra.entries()) {
+          const n = `${lname}-${k + 2}`;
+          await put(`${base}-${n}.xml`, tilemapXml(indexRows({ data }, W, H, { empty: -1, sep: " " })), { dest: `${folder}/${n}.xml` }, format);
+          layerFiles.push({ name: `${l.name} ${k + 2}`, file: `${folder}/${n}.xml` });
+        }
+        if (l.res.sprites.length)
+          console.log(`    AVISO: a camada "${l.name}" tem ${l.res.sprites.length} sprite(s): o XML de tiles não guarda sprites, eles ficam de fora do desenho.`);
+      }
+      await put(`${base}-tileset.png`, await fs.readFile(tilesetFile), { dest: `${texture}.png` }, "tileset");
+
+      const cdata = (lines) => `<![CDATA[\n${lines.join("\n").replace(/\]\]>/g, "]]]]><![CDATA[>")}\n]]>`;
+      const comment = (lines) => lines.map((l) => `<!-- ${String(l).replace(/^\/\/\s?/, "").replace(/--/g, "- -")} -->`).join("\n");
+      const parts = [`<?xml version="1.0" encoding="utf-8"?>`];
+      if (spec.header?.length) parts.push(comment(spec.header));
+      parts.push(`<Map name="${xmlEscape(src.name)}" width="${W}" height="${H}" tileWidth="${tw}" tileHeight="${th}">`);
+      parts.push(`    <!-- desenho: um Tilemap (MonoGameLibrary Tilemap.FromFile) por camada, de baixo para cima -->`, `    <Layers>`);
+      for (const f of layerFiles) parts.push(`        <Layer name="${xmlEscape(f.name)}">${xmlEscape(f.file)}</Layer>`);
+      parts.push(`    </Layers>`);
+      for (const item of spec.sections ?? spec.layers ?? []) {
+        const { layer: lname, section, empty } = typeof item === "string" ? { layer: item } : item;
+        const l = layerByName(layers, lname, where);
+        parts.push(`    <Section name="${xmlEscape(section ?? l.name)}">${cdata(charRows(l, empty ?? l.empty ?? undefined))}</Section>`);
+      }
+      for (const [name, lines] of Object.entries(spec.extra ?? {}))
+        parts.push(`    <Section name="${xmlEscape(name)}">${cdata(Array.isArray(lines) ? lines : [lines])}</Section>`);
+      if (spec.collision) {
+        // generated collision layer: 0 free, 1 wall, 2-5 half tiles (tile index + offset, like the csv export did)
+        const c = typeof spec.collision === "string" ? { layer: spec.collision } : spec.collision;
+        const l = layerByName(layers, c.layer, where);
+        const rows = indexRows(l, W, H, { offset: c.offset ?? 0, empty: c.emptyIndex ?? 0, sep: " " });
+        parts.push(`    <Collision>\n${rows.map((r) => "        " + r).join("\n")}\n    </Collision>`);
+      }
+      parts.push(`</Map>`);
+      await put(file, parts.join("\n"), { ...spec, dest }, format);
     } else if (format === "map-png") {
       await put(spec.file ?? `${src.name}.png`, await fs.readFile(ctx.mapFile), spec, "map-png");
     } else if (format === "template") {
@@ -727,13 +762,42 @@ async function writeExports(src, ctx) {
       if (!spec.file) throw new Error(`${where}: "file" é obrigatório no formato template.`);
       await put(spec.file, text, spec, format);
     } else {
-      throw new Error(`${where}: formato "${spec.format}" desconhecido. Use sections, chars, csv, monogame-xml, tmx, tileset, map-png, baked ou template.`);
+      throw new Error(`${where}: formato "${spec.format}" desconhecido. Use sections, chars, csv, monogame-xml, tmx, tileset, map-png, monogame-map ou template.`);
     }
   }
   return written;
 }
 
 // ---------------------------------------------------------------- commands
+// ---------------------------------------------------------------- reuse: layers that did not change keep their PNG
+// A hand-painted stroke changes one layer; encoding the other big layer PNGs again is most of a render. Each render
+// keeps out/map/.reuse-<nome>.json (a hash of what each layer draws → its PNG) and links the unchanged ones.
+function imagesKey(images) {
+  const h = createHash("sha1");
+  for (const t of images) { h.update(`${t.w}x${t.h};`); h.update(t.data); }
+  return h.digest("hex");
+}
+
+function layerKey(res, W, H, tw, th, tilesKey, sprite) {
+  const h = createHash("sha1");
+  h.update(`${W}x${H}@${tw}x${th}|${tilesKey}|`);
+  h.update(Buffer.from(Int32Array.from(res.data).buffer));
+  h.update(JSON.stringify(res.stacks));
+  h.update(JSON.stringify(res.sprites));
+  for (const n of new Set(res.sprites.map((s) => s.name))) h.update(sprite(n).data);
+  return h.digest("hex");
+}
+
+/** The previous render's PNG for the same content, as a hard link (or a copy). False when it is gone. */
+async function reusePng(cached, key, file) {
+  if (!cached || cached.key !== key || !cached.file) return false;
+  const from = path.resolve(cached.file);
+  if (!fss.existsSync(from)) return false;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  try { await fs.link(from, file); return true; } catch { /* other disk, no links: copy */ }
+  try { await fs.copyFile(from, file); return true; } catch { return false; }
+}
+
 function nextVersion(outDir, name) {
   const re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-v(\\d+)\\.png$`, "i");
   let max = 0;
@@ -791,16 +855,27 @@ async function cmdRender(srcFile, opts) {
   const mapDir = path.join(outDir, "map");
   const full = blank(W * tw, H * th);
   const layerFiles = [];
+  const reuseFile = path.join(mapDir, `.reuse-${name}.json`);
+  let cache = {};
+  try { cache = JSON.parse(await fs.readFile(reuseFile, "utf8")); } catch { /* first render */ }
+  const tilesKey = imagesKey(tiles);
+  const nextCache = { layers: {} };
   for (const l of layers) {
-    const img = layerImage(l.res, W, H, tiles, tw, th, sprite);
     const file = path.join(mapDir, `${stem}-layer-${slug(l.name) || "camada"}.png`);
-    await writePng(file, img);
+    const key = layerKey(l.res, W, H, tw, th, tilesKey, sprite);
+    const reused = await reusePng(cache.layers?.[l.name], key, file);
+    // a hidden layer that did not change is not drawn at all: it is not in the full map either
+    const img = reused && !l.visible ? null : layerImage(l.res, W, H, tiles, tw, th, sprite);
+    if (!reused) await writePng(file, img);
+    nextCache.layers[l.name] = { key, file: rel(file) };
     layerFiles.push(file);
     if (l.visible) over(full, img);
   }
   const tilesetImg = tilesetImage(tiles, tw, th, columns);
   const tilesetFile = path.join(mapDir, `${stem}-tileset.png`);
-  await writePng(tilesetFile, tilesetImg);
+  const tilesetKey = `${tilesKey}|${columns}`;
+  if (!(await reusePng(cache.tileset, tilesetKey, tilesetFile))) await writePng(tilesetFile, tilesetImg);
+  nextCache.tileset = { key: tilesetKey, file: rel(tilesetFile) };
   const mapFile = path.join(outDir, `${stem}.png`);
   await writePng(mapFile, full);
 
@@ -842,6 +917,7 @@ async function cmdRender(srcFile, opts) {
     },
   };
   await fs.writeFile(path.join(outDir, `${stem}.json`), JSON.stringify(meta));
+  await fs.writeFile(reuseFile, JSON.stringify(nextCache));
   await fs.mkdir(path.join(outDir, ".sources"), { recursive: true });
   await fs.copyFile(srcFile, path.join(outDir, ".sources", `${stem}.map.json`));
 

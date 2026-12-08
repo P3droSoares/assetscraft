@@ -1,248 +1,148 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
-             xmlns:views="using:AssetsCraft.Desktop.Views"
              x:Class="AssetsCraft.Desktop.Views.MapToolsBar"
              x:DataType="vm:ProjectViewModel">
   <UserControl.Styles>
-    <Style Selector="WrapPanel > Border.tbgroup">
-      <Setter Property="Margin" Value="0,0,8,4" />
+    <Style Selector="WrapPanel.opts > :is(Control)">
+      <Setter Property="Margin" Value="0,0,10,4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.vsep">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Background" Value="{DynamicResource Graphite}" />
     </Style>
   </UserControl.Styles>
-  <!-- the map section's own editor: view mode, tools and the options of the tool, right above the map -->
-  <StackPanel Spacing="8">
-    <!-- ============ row 1: view · tools · zoom (wraps on narrow panes) ============ -->
-      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <!-- view mode -->
-        <Border Classes="seg" Margin="0,0,8,4">
-          <StackPanel Orientation="Horizontal">
-            <Button Classes="seg" Classes.on="{Binding IsNormalView}" Command="{Binding SetMapViewCommand}" CommandParameter="Normal"
-                    ToolTip.Tip="O mapa como o jogo desenha">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Width="12" Height="12" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.4" StrokeJoin="Round"
-                      Data="M1.5,4 l4.5,-2 l4,2 l4.5,-2 v10 l-4.5,2 l-4,-2 l-4.5,2 z M6,2 v10 M10,4 v10" />
-                <TextBlock Text="Normal" />
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.on="{Binding IsCollisionView}" Command="{Binding SetMapViewCommand}" CommandParameter="Collision"
-                    ToolTip.Tip="Paredes e caixas de colisão do jogo sobre o mapa">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Border Width="9" Height="9" CornerRadius="2" Background="#CCFF3B3B" VerticalAlignment="Center" />
-                <TextBlock Text="Colisão" />
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.on="{Binding IsReliefView}" Command="{Binding SetMapViewCommand}" CommandParameter="Relief"
-                    IsEnabled="{Binding HasReliefLayer}" ToolTip.Tip="{Binding ReliefTip}">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Width="13" Height="11" Stretch="Uniform" Fill="#FB8C00" Data="M0,11 L4.5,3 L7,7 L9.5,1 L14,11 Z" VerticalAlignment="Center" />
-                <TextBlock Text="Relevo" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
-        </Border>
-
-        <!-- select -->
-        <Border Classes="tbgroup">
-          <Button Classes="tb" Classes.on="{Binding IsSelectTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Select"
-                  ToolTip.Tip="Selecionar (V): marcar uma área do mapa e citar no pedido">
-            <Path Classes="tbi" Data="M3,2 l9,5.5 l-4,1 l-1,4.5 z M8.5,9.5 l3,4" />
-          </Button>
-        </Border>
-
-        <!-- terrain / tile painting (Normal view) -->
-        <Border Classes="tbgroup" IsVisible="{Binding IsNormalView}">
-          <StackPanel Orientation="Horizontal">
-            <Button Classes="tb" Classes.on="{Binding IsBrushTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Brush"
-                    ToolTip.Tip="Pincel (B): pinta terreno ou tile">
-              <Path Classes="tbi" Data="M13.5,2.5 l-6.5,6.5 M7.5,8.5 a2.5,2.5 0 0 0 -3.5,0 c-1,1 -0.5,2.5 -2.5,4.5 c2.5,0.5 4.5,0.5 5.5,-0.5 a2.5,2.5 0 0 0 0.5,-3.5" />
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsRectMapTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Rect"
-                    ToolTip.Tip="Retângulo (R): preenche a área arrastada">
-              <Path Classes="tbi" Data="M3,3.5 h10 a1,1 0 0 1 1,1 v7 a1,1 0 0 1 -1,1 h-10 a1,1 0 0 1 -1,-1 v-7 a1,1 0 0 1 1,-1 z" />
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsFillMapTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Fill"
-                    ToolTip.Tip="Balde (F): preenche a região ligada de mesmo terreno">
-              <Path Classes="tbi" Data="M3,7 l5,-5 l6,6 l-5,5 z M3,7 h11 M14,11 c1,2 2,3 1,4 c-1,1 -2,0 -1,-4" />
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsEraserMapTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Eraser"
-                    ToolTip.Tip="Borracha (E): esvazia a célula na camada">
-              <Path Classes="tbi" Data="M6,14 l-4,-4 l7,-7 l5,5 l-6,6 z M5,7 l5,5 M6,14 h8" />
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsPickerMapTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Picker"
-                    ToolTip.Tip="Conta-gotas (I): pega o terreno ou o tile da célula">
-              <Path Classes="tbi" Data="M10,2 l4,4 l-2,2 l-4,-4 z M9,5 l-6,6 v3 h3 l6,-6" />
-            </Button>
-          </StackPanel>
-        </Border>
-
-        <!-- collision (Colisão view): one collision, the brush adds or removes walls -->
-        <Border Classes="tbgroup" IsVisible="{Binding IsCollisionView}">
-          <StackPanel Orientation="Horizontal">
-            <Button Classes="tb" Classes.on="{Binding IsCollisionBrushTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Collision"
-                    ToolTip.Tip="Bloquear (B): pinte onde ninguém passa · botão direito libera">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Classes="tbi" Data="M2.5,2.5 h11 v11 h-11 z M8,5 v6 M5,8 h6" />
-                <TextBlock Text="Bloquear" FontSize="12" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsCollisionFreeTool}" Command="{Binding SetMapToolCommand}" CommandParameter="CollisionFree"
-                    ToolTip.Tip="Liberar (L): pinte onde se pode andar · botão direito bloqueia">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Classes="tbi" Data="M2.5,2.5 h11 v11 h-11 z M5,8 h6" StrokeDashArray="2,1.5" />
-                <TextBlock Text="Liberar" FontSize="12" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsCollisionSlopeTool}" Command="{Binding SetMapToolCommand}" CommandParameter="CollisionSlope"
-                    ToolTip.Tip="Diagonal (D): meio tile cortado na diagonal (rampa de barranco) · escolha o canto cheio abaixo · botão direito libera">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Classes="tbi" Data="M2.5,2.5 v11 h11 z" />
-                <TextBlock Text="Diagonal" FontSize="12" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Classes="tb" Classes.on="{Binding IsCollisionBoxTool}" Command="{Binding SetMapToolCommand}" CommandParameter="CollisionBox"
-                    ToolTip.Tip="Caixa (C): arraste uma caixa em pixels (casas, cercas, pedras)">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Classes="tbi" Data="M4,4 h8 v8 h-8 z M1.5,1.5 h3 M1.5,1.5 v3 M14.5,14.5 h-3 M14.5,14.5 v-3" />
-                <TextBlock Text="Caixa" FontSize="12" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
-        </Border>
-
-        <!-- relief (Relevo view) -->
-        <Border Classes="tbgroup" IsVisible="{Binding IsReliefView}">
-          <Button Classes="tb" Classes.on="{Binding IsReliefTool}" Command="{Binding SetMapToolCommand}" CommandParameter="Relief"
-                  ToolTip.Tip="{Binding ReliefTip}">
-            <Path Classes="tbi" Data="M1.5,13.5 l4,-7 l2.5,3.5 l2.5,-6 l4,9.5 z M5,13.5 v-1" />
-          </Button>
-        </Border>
-
-        <Border Classes="tbgroup">
-          <Button Classes="tb" Command="{Binding UndoMapToolCommand}" ToolTip.Tip="Desfazer (Ctrl+Z)">
-            <Path Classes="tbi" Data="M5.5,3 l-3,3 l3,3 M2.5,6 h7 a3.5,3.5 0 0 1 0,7 h-3" />
-          </Button>
-        </Border>
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,0,4">
-          <Border Classes="tbgroup" Margin="0">
-            <StackPanel Orientation="Horizontal">
-              <ToggleButton Classes="tb" IsChecked="{Binding MapShowGrid}" ToolTip.Tip="Grade entre os tiles" Background="Transparent" BorderThickness="0">
-                <Path Classes="tbi" Data="M2,2 h12 v12 h-12 z M6,2 v12 M10,2 v12 M2,6 h12 M2,10 h12" />
-              </ToggleButton>
-            </StackPanel>
-          </Border>
-          <ComboBox ItemsSource="{Binding MapZoomList}" SelectedItem="{Binding SelectedMapZoom}" FontSize="12" Width="96" ToolTip.Tip="Zoom (ou a roda do mouse)">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:MapZoomChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </StackPanel>
-      </WrapPanel>
-
-    <!-- ============ row 2: options of the tool ============ -->
-    <!-- terrain / tile brushes -->
-    <DockPanel IsVisible="{Binding ShowsPaintOptions}">
-      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,10,0">
-        <ComboBox ItemsSource="{Binding PaintLayerNames}" SelectedItem="{Binding PaintLayer}" FontSize="12" MinWidth="110"
-                  ToolTip.Tip="Camada onde o pincel pinta" />
-        <Border Classes="seg">
-          <StackPanel Orientation="Horizontal">
-            <Button Classes="seg" Classes.on="{Binding PaintsTerrain}" Content="Terreno" Command="{Binding SetPaintKindCommand}" CommandParameter="0"
-                    IsEnabled="{Binding CanPaintTerrain}" ToolTip.Tip="O caractere do mapa: bordas e cantos saem certos ao Aplicar" />
-            <Button Classes="seg" Classes.on="{Binding PaintExactTile}" Content="Tile" Command="{Binding SetPaintKindCommand}" CommandParameter="1"
-                    ToolTip.Tip="Um tile exato do tileset (escolha na aba Tileset ou com o conta-gotas)" />
-          </StackPanel>
-        </Border>
-        <ComboBox ItemsSource="{Binding BrushSizeList}" SelectedItem="{Binding BrushSize}" FontSize="12" MinWidth="70" ToolTip.Tip="Tamanho do pincel (em tiles)">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='{}{0}×{0}'}" /></DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-      </StackPanel>
-      <!-- exact tile -->
-      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding PaintExactTile}">
-        <Border Classes="thumb" Width="30" Height="30" Padding="2">
-          <views:TileThumb Document="{Binding Map}" Tile="{Binding SelectedTile}" />
-        </Border>
-        <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding PaintTileText}" TextTrimming="CharacterEllipsis" />
-      </StackPanel>
-      <!-- terrains -->
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding PaintsTerrain}">
-        <ItemsControl ItemsSource="{Binding PaintBrushes}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:PaintBrushItem">
-              <Button Classes="swatch" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}" Margin="0"
-                      Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).PickBrushCommand}" CommandParameter="{Binding}">
-                <Panel>
-                  <views:TileThumb Document="{Binding Document}" Tile="{Binding SampleTile}" Width="28" Height="28" />
-                  <Border Background="#99000000" CornerRadius="3" Padding="3,0" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                    <TextBlock Classes="mono" FontSize="9" Foreground="White" Text="{Binding Label}" />
-                  </Border>
-                </Panel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </DockPanel>
-
-    <!-- relief levels -->
-    <DockPanel IsVisible="{Binding IsReliefTool}">
-      <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding BrushSizeList}" SelectedItem="{Binding BrushSize}" FontSize="12" MinWidth="70"
-                VerticalAlignment="Center" Margin="0,0,10,0" ToolTip.Tip="Tamanho do pincel (em tiles)">
+  <!-- options bar: what the map shows (view) and the options of the tool in hand (Tiled's tool options) -->
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="8,0,0,4">
+      <ToggleButton Classes="tb" IsChecked="{Binding MapShowGrid}" ToolTip.Tip="Grade (Ctrl+G)" Background="Transparent" BorderThickness="0">
+        <Path Classes="tbi" Data="M2,2 h12 v12 h-12 z M6,2 v12 M10,2 v12 M2,6 h12 M2,10 h12" />
+      </ToggleButton>
+      <ToggleButton Classes="tb" IsChecked="{Binding HighlightCurrentLayer}" Background="Transparent" BorderThickness="0"
+                    ToolTip.Tip="Destacar a camada atual (H): as de cima ficam transparentes, as de baixo escurecem">
+        <Path Classes="tbi" Data="M8,2 l6,3 l-6,3 l-6,-3 z M2,8 l6,3 l6,-3 M2,11 l6,3 l6,-3" />
+      </ToggleButton>
+      <ToggleButton Classes="tb" IsChecked="{Binding WheelZooms}" Background="Transparent" BorderThickness="0"
+                    ToolTip.Tip="A roda do mouse dá zoom (Ctrl+roda rola). Desligado, como no Tiled: a roda rola, Shift+roda vai para o lado, Ctrl+roda dá zoom">
+        <Path Classes="tbi" Data="M5,2 h6 a2,2 0 0 1 2,2 v8 a2,2 0 0 1 -2,2 h-6 a2,2 0 0 1 -2,-2 v-8 a2,2 0 0 1 2,-2 z M8,4.5 v3" />
+      </ToggleButton>
+      <ToggleButton Classes="tb" IsChecked="{Binding ShowMapPalette}" ToolTip.Tip="Paleta e camadas ao lado do mapa" Background="Transparent" BorderThickness="0">
+        <Path Classes="tbi" Data="M2,2.5 h12 v11 h-12 z M10,2.5 v11" />
+      </ToggleButton>
+      <ComboBox ItemsSource="{Binding MapZoomList}" SelectedItem="{Binding SelectedMapZoom}" FontSize="12" Width="104" MaxDropDownHeight="420"
+                ToolTip.Tip="Zoom · Ctrl+roda no cursor · + e − · Ctrl+0 tamanho real · Ctrl+/ ajustar">
         <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='{}{0}×{0}'}" /></DataTemplate>
+          <DataTemplate x:DataType="vm:MapZoomChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding ReliefLevels}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ReliefLevelItem">
-              <Button Classes="swatch" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}" Margin="0" Padding="6,3"
-                      Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).PickReliefLevelCommand}" CommandParameter="{Binding}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Border Width="18" Height="18" CornerRadius="4" Background="{Binding Brush}" BorderBrush="{DynamicResource Smoke}" BorderThickness="1" />
-                  <TextBlock Classes="mono" FontSize="11" VerticalAlignment="Center" Text="{Binding Label}" />
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </DockPanel>
+    </StackPanel>
 
-    <!-- collision: brush size, selected box, the selection's actions, legend and where it is saved -->
-    <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsCollisionView}">
-      <ComboBox ItemsSource="{Binding BrushSizeList}" SelectedItem="{Binding BrushSize}" FontSize="12" MinWidth="70" Margin="0,0,10,4"
-                IsVisible="{Binding IsCollisionCellTool}" ToolTip.Tip="Tamanho do pincel (em tiles)">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='{}{0}×{0}'}" /></DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <!-- which half of the cell is solid -->
-      <Border Classes="seg" Margin="0,0,10,4" IsVisible="{Binding IsCollisionSlopeTool}">
+    <WrapPanel Classes="opts" Orientation="Horizontal">
+      <!-- view: what the tools paint -->
+      <Border Classes="seg">
         <StackPanel Orientation="Horizontal">
-          <Button Classes="seg" Classes.on="{Binding IsSlopeBL}" Command="{Binding SetSlopeShapeCommand}" CommandParameter="2" ToolTip.Tip="Cheio embaixo à esquerda ◣">
-            <Path Width="14" Height="14" Fill="#CCFF3B3B" Stroke="#FF4545" StrokeThickness="1" Data="M0,0 V14 H14 Z" />
+          <Button Classes="seg" Classes.on="{Binding IsNormalView}" Command="{Binding SetMapViewCommand}" CommandParameter="Normal"
+                  ToolTip.Tip="Mapa: as ferramentas pintam terreno, tiles e assets">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Path Width="12" Height="12" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.4" StrokeJoin="Round"
+                    Data="M1.5,4 l4.5,-2 l4,2 l4.5,-2 v10 l-4.5,2 l-4,-2 l-4.5,2 z M6,2 v10 M10,4 v10" />
+              <TextBlock Text="Mapa" />
+            </StackPanel>
           </Button>
-          <Button Classes="seg" Classes.on="{Binding IsSlopeBR}" Command="{Binding SetSlopeShapeCommand}" CommandParameter="3" ToolTip.Tip="Cheio embaixo à direita ◢">
-            <Path Width="14" Height="14" Fill="#CCFF3B3B" Stroke="#FF4545" StrokeThickness="1" Data="M14,0 V14 H0 Z" />
+          <Button Classes="seg" Classes.on="{Binding IsCollisionView}" Command="{Binding SetMapViewCommand}" CommandParameter="Collision"
+                  ToolTip.Tip="Colisão: as ferramentas pintam parede, passagem e meio tile">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Border Width="9" Height="9" CornerRadius="2" Background="#CCFF3B3B" VerticalAlignment="Center" />
+              <TextBlock Text="Colisão" />
+            </StackPanel>
           </Button>
-          <Button Classes="seg" Classes.on="{Binding IsSlopeTL}" Command="{Binding SetSlopeShapeCommand}" CommandParameter="4" ToolTip.Tip="Cheio em cima à esquerda ◤">
-            <Path Width="14" Height="14" Fill="#CCFF3B3B" Stroke="#FF4545" StrokeThickness="1" Data="M0,0 H14 L0,14 Z" />
-          </Button>
-          <Button Classes="seg" Classes.on="{Binding IsSlopeTR}" Command="{Binding SetSlopeShapeCommand}" CommandParameter="5" ToolTip.Tip="Cheio em cima à direita ◥">
-            <Path Width="14" Height="14" Fill="#CCFF3B3B" Stroke="#FF4545" StrokeThickness="1" Data="M0,0 H14 V14 Z" />
+          <Button Classes="seg" Classes.on="{Binding IsReliefView}" Command="{Binding SetMapViewCommand}" CommandParameter="Relief"
+                  IsEnabled="{Binding HasReliefLayer}" ToolTip.Tip="{Binding ReliefTip}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Path Width="13" Height="11" Stretch="Uniform" Fill="#FB8C00" Data="M0,11 L4.5,3 L7,7 L9.5,1 L14,11 Z" VerticalAlignment="Center" />
+              <TextBlock Text="Relevo" />
+            </StackPanel>
           </Button>
         </StackPanel>
       </Border>
-      <!-- selected box -->
-      <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,10,4" IsVisible="{Binding HasSelectedBox}">
+
+      <Border Classes="vsep" />
+      <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding MapToolName}" />
+
+      <!-- Carimbo, Balde, Forma: the stamp's modes and transforms -->
+      <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding ShowStampActions}">
+        <Button Classes="ms wide" Classes.on="{Binding RandomMode}" Command="{Binding ToggleRandomModeCommand}"
+                ToolTip.Tip="Modo aleatório (D): cada célula pintada é uma célula sorteada do carimbo">
+          <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3" StrokeJoin="Round"
+                Data="M2,2 h12 v12 h-12 z M5,5 h0.1 M11,5 h0.1 M8,8 h0.1 M5,11 h0.1 M11,11 h0.1" />
+        </Button>
+        <Button Classes="ms wide" Classes.on="{Binding TerrainFillMode}" Command="{Binding ToggleTerrainFillModeCommand}"
+                ToolTip.Tip="Modo material: pinta o material escolhido em vez do carimbo">
+          <Path Width="14" Height="12" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M0,11 L4.5,3 L7,7 L9.5,1 L14,11 Z" />
+        </Button>
+        <Border Classes="vsep" Margin="3,0" />
+        <Button Classes="ms wide" Command="{Binding FlipStampHorizontalCommand}" ToolTip.Tip="Espelhar na horizontal (X)">
+          <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3" StrokeJoin="Round"
+                Data="M8,1 v14 M6,3 l-5,9 h5 z M10,3 l5,9 h-5 z" />
+        </Button>
+        <Button Classes="ms wide" Command="{Binding FlipStampVerticalCommand}" ToolTip.Tip="Espelhar na vertical (Y)">
+          <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3" StrokeJoin="Round"
+                Data="M1,8 h14 M3,6 l9,-5 v5 z M3,10 l9,5 v-5 z" />
+        </Button>
+        <Button Classes="ms wide" Command="{Binding RotateStampLeftCommand}" ToolTip.Tip="Girar para a esquerda (Shift+Z)">
+          <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3" StrokeJoin="Round"
+                Data="M4,6 a5,5 0 1 1 0,4 M1.5,3.5 l2.5,2.5 l3,-1.5" />
+        </Button>
+        <Button Classes="ms wide" Command="{Binding RotateStampRightCommand}" ToolTip.Tip="Girar para a direita (Z)">
+          <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3" StrokeJoin="Round"
+                Data="M12,6 a5,5 0 1 0 0,4 M14.5,3.5 l-2.5,2.5 l-3,-1.5" />
+        </Button>
+      </StackPanel>
+
+      <!-- Forma: rectangle or circle -->
+      <Border Classes="seg" IsVisible="{Binding IsShapeFillTool}">
+        <StackPanel Orientation="Horizontal">
+          <Button Classes="seg" Classes.on="{Binding IsShapeRect}" Command="{Binding SetShapeKindCommand}" CommandParameter="rect" ToolTip.Tip="Retângulo">
+            <Path Width="12" Height="12" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M0,0 H12 V12 H0 Z" />
+          </Button>
+          <Button Classes="seg" Classes.on="{Binding ShapeCircle}" Command="{Binding SetShapeKindCommand}" CommandParameter="circle" ToolTip.Tip="Círculo">
+            <Path Width="12" Height="12" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M6,0 A6,6 0 1 1 5.99,0 Z" />
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <!-- selection tools: how the new area combines with the selection (or hold Shift / Ctrl / both) -->
+      <Border Classes="seg" IsVisible="{Binding IsSelectionTool}">
+        <StackPanel Orientation="Horizontal">
+          <Button Classes="seg" Classes.on="{Binding IsSelReplace}" Command="{Binding SetSelectionModeCommand}" CommandParameter="Replace" ToolTip.Tip="Substituir a seleção">
+            <Path Width="13" Height="13" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M1,1 H12 V12 H1 Z" />
+          </Button>
+          <Button Classes="seg" Classes.on="{Binding IsSelAdd}" Command="{Binding SetSelectionModeCommand}" CommandParameter="Add" ToolTip.Tip="Somar à seleção (Shift)">
+            <Path Width="13" Height="13" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M0,0 H8 V4 H12 V12 H4 V8 H0 Z" />
+          </Button>
+          <Button Classes="seg" Classes.on="{Binding IsSelSubtract}" Command="{Binding SetSelectionModeCommand}" CommandParameter="Subtract" ToolTip.Tip="Tirar da seleção (Ctrl)">
+            <Path Width="13" Height="13" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M0,0 H8 V4 H4 V8 H0 Z" />
+          </Button>
+          <Button Classes="seg" Classes.on="{Binding IsSelIntersect}" Command="{Binding SetSelectionModeCommand}" CommandParameter="Intersect" ToolTip.Tip="Cruzar com a seleção (Ctrl+Shift)">
+            <Path Width="13" Height="13" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="M4,4 H8 V8 H4 Z" />
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <!-- the layer the tools paint (Mapa view) -->
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <StackPanel.IsVisible>
+          <Binding Path="IsNormalView" />
+        </StackPanel.IsVisible>
+        <TextBlock Classes="faint" FontSize="11" Text="Camada" VerticalAlignment="Center" />
+        <ComboBox ItemsSource="{Binding PaintLayerNames}" SelectedItem="{Binding PaintLayer}" FontSize="12" MinWidth="104"
+                  ToolTip.Tip="Camada onde as ferramentas pintam (Ctrl+PageUp / PageDown) · Ctrl+botão direito no mapa escolhe" />
+      </StackPanel>
+
+      <!-- selected collision box -->
+      <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasSelectedBox}">
         <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding SelectedBoxText}" VerticalAlignment="Center" Margin="0,0,4,0" />
         <Button Classes="ms" Content="←" Command="{Binding NudgeBoxCommand}" CommandParameter="x:-1" />
         <Button Classes="ms" Content="→" Command="{Binding NudgeBoxCommand}" CommandParameter="x:1" />
@@ -254,39 +154,6 @@
         <Button Classes="ms wide" Content="A+" Command="{Binding NudgeBoxCommand}" CommandParameter="h:1" ToolTip.Tip="Mais alta" />
         <Button Classes="text" FontSize="12" Content="Apagar" Command="{Binding DeleteSelectedBoxCommand}" />
       </StackPanel>
-      <!-- the selected area: wall it, free it, or ask the assistant -->
-      <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,10,4" IsVisible="{Binding HasMapSelection}">
-        <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding MapSelectionText}" VerticalAlignment="Center" />
-        <Button FontSize="12" Padding="10,4" Content="Bloquear área" Command="{Binding SetSelectionSolidCommand}" CommandParameter="1" />
-        <Button FontSize="12" Padding="10,4" Content="Liberar área" Command="{Binding SetSelectionSolidCommand}" CommandParameter="0" />
-        <Button Classes="text" FontSize="12" Content="Pedir ao assistente…" Command="{Binding AskCollisionForSelectionCommand}"
-                ToolTip.Tip="Cita a área no pedido: o assistente edita a mesma colisão" />
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,10,4">
-        <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="legend" Width="10" Height="10" Background="#9CFF3030" BorderBrush="#FF4545" BorderThickness="1" /><TextBlock Classes="faint" FontSize="11" Text="parede" /></StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4"><Path Width="10" Height="10" Fill="#9CFF3030" Stroke="#FF4545" StrokeThickness="1" Data="M0,0 V10 H10 Z" /><TextBlock Classes="faint" FontSize="11" Text="meio tile" /></StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="legend" Width="10" Height="10" Background="#88FF9F1A" BorderBrush="#FFA82E" BorderThickness="1" /><TextBlock Classes="faint" FontSize="11" Text="caixa" /></StackPanel>
-      </StackPanel>
     </WrapPanel>
-    <TextBlock Classes="faint" FontSize="11" Text="{Binding CollisionStatus}" TextTrimming="CharacterEllipsis" Classes.error="{Binding CollisionFailed}"
-               IsVisible="{Binding IsCollisionView}" />
-
-    <!-- pending painting -->
-    <Border Classes="notice" Padding="10,6" IsVisible="{Binding HasPendingPaint}">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-          <Button FontSize="12" Content="Descartar" Command="{Binding DiscardPaintCommand}" />
-          <Button Classes="primary" FontSize="12" Padding="12,4" Content="Aplicar → nova versão" Command="{Binding ApplyPaintCommand}"
-                  ToolTip.Tip="Grava no map.json e renderiza: as bordas se ajustam e os arquivos do jogo saem de novo" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Arc Classes="spinner" Width="12" Height="12" IsVisible="{Binding IsApplyingPaint}" />
-          <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding PendingPaintText}" />
-        </StackPanel>
-      </DockPanel>
-    </Border>
-    <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding PaintStatus}" Classes.error="{Binding PaintFailed}"
-               IsVisible="{Binding PaintStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding MapToolHint}" />
-  </StackPanel>
+  </DockPanel>
 </UserControl>

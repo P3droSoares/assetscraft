@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             x:Class="AssetsCraft.Desktop.Views.MapStatusBar"
+             x:DataType="vm:ProjectViewModel">
+  <!-- under the map: what is pending (paint to apply, a selection to use) and where the cursor is -->
+  <StackPanel Spacing="6">
+    <!-- like Tiled: edits stay in memory until Ctrl+S -->
+    <Border Classes="notice" Padding="10,5" IsVisible="{Binding IsMapModified}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="primary" FontSize="12" Padding="10,3" Content="Salvar" Command="{Binding SaveMapCommand}"
+                ToolTip.Tip="Grava a pintura no map.json (e no jogo, se o mapa já está lá) e a colisão (Ctrl+S)" />
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource AppleBlue}" VerticalAlignment="Center" />
+          <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding MapModifiedText}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- after Ctrl+S: the save and the version that follows it on its way -->
+    <Border Classes="notice" Padding="10,5" IsVisible="{Binding IsApplyingPaint}">
+      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Arc Classes="spinner" Width="12" Height="12" />
+        <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" Text="{Binding PaintStatus}" />
+      </StackPanel>
+    </Border>
+
+    <!-- the selected area -->
+    <Border Classes="notice" Padding="10,5" IsVisible="{Binding HasMapSelection}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsCollisionView}">
+            <Button FontSize="12" Padding="10,3" Content="Bloquear" Command="{Binding SetSelectionSolidCommand}" CommandParameter="1" ToolTip.Tip="Parede em toda a área" />
+            <Button FontSize="12" Padding="10,3" Content="Liberar" Command="{Binding SetSelectionSolidCommand}" CommandParameter="0" ToolTip.Tip="Passagem em toda a área" />
+            <Button Classes="primary" FontSize="12" Padding="10,3" Content="Pedir ao assistente" Command="{Binding AskCollisionForSelectionCommand}"
+                    ToolTip.Tip="Cita a área no pedido: o assistente edita a mesma colisão" />
+          </StackPanel>
+          <Button Classes="primary" FontSize="12" Padding="10,3" Content="Usar no pedido" Command="{Binding UseMapSelectionCommand}"
+                  IsVisible="{Binding !IsCollisionView}" ToolTip.Tip="Cita esta seleção na mensagem, para o Claude mudar só ali" />
+          <Button Classes="text" FontSize="11" Padding="6,3" Content="✕" Command="{Binding ClearMapSelectionCommand}" ToolTip.Tip="Limpar seleção (Esc)" />
+        </StackPanel>
+        <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding MapSelectionText}" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+
+    <!-- like Tiled: the map source changed outside (Claude, an editor) while there were unsaved edits -->
+    <Border Classes="notice" Padding="10,5" IsVisible="{Binding MapChangedOnDisk}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button Classes="primary" FontSize="12" Padding="10,3" Content="Recarregar" Command="{Binding ReloadChangedMapCommand}"
+                  ToolTip.Tip="Mostra o arquivo como está agora; o que você pintou e não salvou é descartado" />
+          <Button FontSize="12" Padding="10,3" Content="Ignorar" Command="{Binding IgnoreChangedMapCommand}"
+                  ToolTip.Tip="Mantém sua pintura; Ctrl+S grava as células que você editou por cima do arquivo" />
+        </StackPanel>
+        <TextBlock FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Mist}"
+                   Text="O map.json mudou fora do editor e há pintura não salva." />
+      </DockPanel>
+    </Border>
+
+    <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="{Binding PaintStatus}" Classes.error="{Binding PaintFailed}"
+               IsVisible="{Binding ShowPaintStatusLine}" />
+    <!-- cursor / tool hint -->
+    <TextBlock Classes="mono faint" FontSize="11" Text="{Binding MapHoverText}" TextTrimming="CharacterEllipsis" />
+  </StackPanel>
+</UserControl>

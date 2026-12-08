@@ -12,6 +12,10 @@ public sealed class ClaudeCodeOptions
     /// <summary>Optional model alias or full id (e.g. "sonnet", "opus"). Null uses the CLI default.</summary>
     public string? Model { get; set; }
 
+    /// <summary>Reasoning effort passed to --effort (low | medium | high | xhigh | max). Null = the CLI default
+    /// (medium), which thinks too little for drawing: art comes out rushed.</summary>
+    public string? Effort { get; set; }
+
     /// <summary>default | acceptEdits | plan | bypassPermissions. Headless mode cannot prompt, so
     /// tools not covered by the mode or <see cref="AllowedTools"/> are denied automatically.</summary>
     public string PermissionMode { get; set; } = "acceptEdits";
@@ -42,6 +46,7 @@ public sealed class ClaudeCodeOptions
     {
         ExecutablePath = ExecutablePath,
         Model = Model,
+        Effort = Effort,
         PermissionMode = PermissionMode,
         AllowedTools = [.. AllowedTools],
         DisallowedTools = [.. DisallowedTools],

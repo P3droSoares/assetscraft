@@ -1,0 +1,296 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AssetsCraft.Desktop.ViewModels"
+             xmlns:views="using:AssetsCraft.Desktop.Views"
+             x:Class="AssetsCraft.Desktop.Views.MapSidePanel"
+             x:DataType="vm:ProjectViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.phead">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Fog}" />
+      <Setter Property="Margin" Value="2,0,0,6" />
+    </Style>
+    <!-- a palette row: swatch + name (collision inks, relief levels) -->
+    <Style Selector="Button.prow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.prow.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SelectedFill}" />
+    </Style>
+    <Style Selector="Button.prow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Tint5}" />
+    </Style>
+    <Style Selector="Button.prow.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SelectedFill}" />
+    </Style>
+    <Style Selector="Border.lrow">
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="Border.lrow.on">
+      <Setter Property="Background" Value="{DynamicResource SelectedFill}" />
+    </Style>
+    <!-- drag handles: the panel's width (left edge) and the layers' height (line above them) -->
+    <Style Selector="Thumb.split">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}">
+            <Border Name="Line" Background="{TemplateBinding BorderBrush}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Thumb.split.h">
+      <Setter Property="Height" Value="11" />
+      <Setter Property="Cursor" Value="SizeNorthSouth" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Graphite}" />
+    </Style>
+    <Style Selector="Thumb.split.h /template/ Border#Line">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Thumb.split.v">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Cursor" Value="SizeWestEast" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Thumb.split.v /template/ Border#Line">
+      <Setter Property="Width" Value="2" />
+      <Setter Property="CornerRadius" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Thumb.split:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppleBlue}" />
+    </Style>
+    <Style Selector="Button.tb.sm">
+      <Setter Property="MinWidth" Value="24" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- the palette of the view (what the tools paint) and, on the Mapa view, the layers; both sizes can be dragged -->
+  <DockPanel>
+    <Thumb DockPanel.Dock="Left" Classes="split v" Margin="0,0,4,0" DragDelta="OnWidthDrag" DragCompleted="OnDragDone"
+           ToolTip.Tip="Arraste para mudar a largura do painel" />
+    <!-- ============ layers (Mapa view) ============ -->
+    <Border x:Name="LayersBox" DockPanel.Dock="Bottom" Height="200" IsVisible="{Binding IsNormalView}">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Arc Classes="spinner" Width="11" Height="11" Margin="0,0,4,0" IsVisible="{Binding IsEditingLayers}" />
+            <Button Classes="tb sm" ToolTip.Tip="Nova camada acima da selecionada">
+              <Path Classes="tbi" Width="12" Height="12" Data="M8,2.5 v11 M2.5,8 h11" />
+              <Button.Flyout>
+                <Flyout Placement="LeftEdgeAlignedTop">
+                  <StackPanel Spacing="8" Width="220">
+                    <TextBlock Classes="label-strong" Text="Nova camada" />
+                    <TextBox Text="{Binding NewLayerName}" Watermark="nome (ex.: detalhes)" />
+                    <Button Classes="primary" HorizontalAlignment="Right" Content="Criar" Command="{Binding AddLayerCommand}" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Classes="tb sm" ToolTip.Tip="Mais ações da camada selecionada">
+              <StackPanel Orientation="Horizontal" Spacing="2.5" VerticalAlignment="Center">
+                <Ellipse Width="3" Height="3" Fill="{DynamicResource Glyph}" />
+                <Ellipse Width="3" Height="3" Fill="{DynamicResource Glyph}" />
+                <Ellipse Width="3" Height="3" Fill="{DynamicResource Glyph}" />
+              </StackPanel>
+              <Button.Flyout>
+                <MenuFlyout Placement="LeftEdgeAlignedTop">
+                  <MenuItem Header="Subir" Command="{Binding MoveLayerCommand}" CommandParameter="1" />
+                  <MenuItem Header="Descer" Command="{Binding MoveLayerCommand}" CommandParameter="-1" />
+                  <MenuItem Header="Ver só esta" Command="{Binding SoloLayerCommand}" />
+                  <MenuItem Header="Ver todas" Command="{Binding ShowAllLayersCommand}" />
+                  <MenuItem Header="Mostrar/ocultar no render e no jogo" Command="{Binding ToggleLayerInRenderCommand}" />
+                  <Separator />
+                  <MenuItem Header="Excluir camada…" Command="{Binding DeleteLayerCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+          <TextBlock Classes="phead" Text="CAMADAS" Margin="2,0,0,0" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding MapLayers}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><views:ReversedStackPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:MapLayerToggle">
+                <Border Classes="lrow" Classes.on="{Binding IsPaintTarget}">
+                  <DockPanel>
+                    <ToggleButton DockPanel.Dock="Left" Classes="eye" IsChecked="{Binding IsVisible}" ToolTip.Tip="Mostrar/ocultar na visão">
+                      <Panel>
+                        <Path Classes="eye-on" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 z M8,6 a2,2 0 1 0 0.01,0" />
+                        <Path Classes="eye-off" Data="M1,8 c3,-5 11,-5 14,0 c-3,5 -11,5 -14,0 z M2,14 l12,-12" />
+                      </Panel>
+                    </ToggleButton>
+                    <Button Classes="text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6"
+                            Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).SelectPaintLayerCommand}" CommandParameter="{Binding}"
+                            ToolTip.Tip="{Binding Badge, StringFormat='Pintar nesta camada {0}'}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="faint" FontSize="10" Text="{Binding Badge}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Thumb DockPanel.Dock="Bottom" Classes="split h" Margin="0,2,0,6" IsVisible="{Binding IsNormalView}"
+           DragDelta="OnLayersDrag" DragCompleted="OnDragDone" ToolTip.Tip="Arraste para dividir o espaço entre a paleta e as camadas" />
+
+    <!-- ============ palette ============ -->
+    <Panel>
+      <!-- Mapa: the tileset (a tile or an area becomes the stamp), or the materials of the layer (Terreno) -->
+      <DockPanel IsVisible="{Binding IsNormalView}">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+          <Border DockPanel.Dock="Right" Classes="seg">
+            <StackPanel Orientation="Horizontal">
+              <Button Classes="seg" Classes.on="{Binding PaintExactTile}" Content="Tileset" Command="{Binding SetPaintKindCommand}" CommandParameter="1"
+                      ToolTip.Tip="Só o desenho: clique um tile ou arraste uma área, vira o carimbo. O material da célula (som, passa ou bloqueia) não muda." />
+              <Button Classes="seg" Classes.on="{Binding PaintsTerrain}" Content="Materiais" Command="{Binding SetPaintKindCommand}" CommandParameter="0"
+                      IsEnabled="{Binding CanPaintTerrain}"
+                      ToolTip.Tip="O que a célula é no jogo (grama, água, trilha…): define o som dos passos, se o personagem passa ou bate, se dá para arar. Pinta com a ferramenta Terreno." />
+            </StackPanel>
+          </Border>
+          <TextBlock Classes="phead" Text="PALETA" Margin="2,0,0,0" VerticalAlignment="Center" />
+        </DockPanel>
+        <!-- what is in hand -->
+        <Border DockPanel.Dock="Top" Classes="panel" Padding="6" Margin="0,0,0,8">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="6" Background="{DynamicResource ControlFill}" Margin="0,0,8,0">
+              <Panel>
+                <views:BrushThumb Brush="{Binding SelectedBrush}" IsVisible="{Binding HandShowsTerrain}" />
+                <views:TileThumb Document="{Binding Map}" Tile="{Binding HandTile}" IsVisible="{Binding HandShowsStamp}" />
+              </Panel>
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding HandText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HandText}" />
+              <TextBlock Classes="faint" FontSize="10" Text="{Binding HandDetail}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Panel>
+          <!-- the materials menu: one row each, name, what it does in the game, the char the map stores -->
+          <ScrollViewer IsVisible="{Binding PaintsTerrain}" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding PaintBrushes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PaintBrushItem">
+                  <Button Classes="prow" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}"
+                          Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).PickBrushCommand}" CommandParameter="{Binding}">
+                    <DockPanel>
+                      <Border DockPanel.Dock="Right" Background="{DynamicResource ControlFill}" CornerRadius="4" Padding="5,1" Margin="6,0,0,0"
+                              VerticalAlignment="Top">
+                        <TextBlock Classes="mono" FontSize="10" Text="{Binding CharText}" />
+                      </Border>
+                      <StackPanel Spacing="1">
+                        <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="faint" FontSize="10" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <!-- the tileset: big squares, 6 a row, found by name; or the atlas as it is laid out (areas for multi-tile stamps) -->
+          <DockPanel IsVisible="{Binding PaintExactTile}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <ToggleButton DockPanel.Dock="Right" Classes="tb sm" Margin="6,0,0,0" IsChecked="{Binding TilesetAsAtlas}"
+                            ToolTip.Tip="Atlas: o tileset como está no arquivo; arraste uma área para um carimbo de vários tiles (casa, árvore grande)">
+                <Path Classes="tbi" Width="12" Height="12" Data="M2,2 h12 v12 h-12 z M2,6 h12 M2,10 h12 M6,2 v12 M10,2 v12" />
+              </ToggleButton>
+              <TextBox Text="{Binding TileSearch}" Watermark="Buscar tile pelo nome…" FontSize="12" IsVisible="{Binding !TilesetAsAtlas}" />
+              <TextBlock Classes="faint" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding TilesetAsAtlas}"
+                         Text="Atlas · arraste uma área" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Classes="faint" FontSize="10" Margin="2,4,0,0" Text="{Binding TileGridStatus}"
+                       TextTrimming="CharacterEllipsis" />
+            <Panel>
+              <ScrollViewer IsVisible="{Binding !TilesetAsAtlas}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <views:TileGrid Columns="6" Document="{Binding Map}" Tiles="{Binding TileGridTiles}" HoverTile="{Binding HoverTile}"
+                                SelectionRect="{Binding TilesetSelection}" Backdrop="{Binding Backdrop.Id}" />
+              </ScrollViewer>
+              <ScrollViewer IsVisible="{Binding TilesetAsAtlas}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <views:TilesetCanvas FixedZoom="1" HorizontalAlignment="Left" Document="{Binding Map}" SelectedTile="{Binding SelectedTile}"
+                                     HoverTile="{Binding HoverTile}" Backdrop="{Binding Backdrop.Id}"
+                                     SelectsArea="True" SelectionRect="{Binding TilesetSelection}" />
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Panel>
+      </DockPanel>
+
+      <!-- Colisão: wall, free and the half tiles -->
+      <ScrollViewer IsVisible="{Binding IsCollisionView}" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="phead" Text="PALETA DE COLISÃO" />
+          <ItemsControl ItemsSource="{Binding CollisionInks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CollisionInkItem">
+                <Button Classes="prow" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}"
+                        Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).PickCollisionInkCommand}" CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Panel Width="18" Height="18">
+                      <Border BorderBrush="{DynamicResource Smoke}" BorderThickness="1" CornerRadius="3" Background="{DynamicResource ControlFill}" />
+                      <Path Width="14" Height="14" Stretch="Uniform" Data="{Binding Geometry}" Fill="#CCFF3B3B" Stroke="#FF4545" StrokeThickness="1"
+                            IsVisible="{Binding !IsFree}" />
+                    </Panel>
+                    <TextBlock FontSize="12" Text="{Binding Label}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Margin="2,8,0,0"
+                     Text="Carimbo, Terreno, Balde e Forma pintam com a forma escolhida; a Borracha libera; o botão direito pega a forma da célula. A caixa (C) faz colisão em pixels." />
+          <Border Height="1" Background="{DynamicResource Graphite}" Margin="0,10" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="4"><Border Width="10" Height="10" Background="#9CFF3030" BorderBrush="#FF4545" BorderThickness="1" /><TextBlock Classes="faint" FontSize="11" Text="parede" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4"><Border Width="10" Height="10" Background="#88FF9F1A" BorderBrush="#FFA82E" BorderThickness="1" /><TextBlock Classes="faint" FontSize="11" Text="caixa" /></StackPanel>
+          </StackPanel>
+          <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding CollisionStats}" />
+          <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding CollisionStatus}" Classes.error="{Binding CollisionFailed}" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Relevo: the levels -->
+      <ScrollViewer IsVisible="{Binding IsReliefView}" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="phead" Text="NÍVEIS DE RELEVO" />
+          <ItemsControl ItemsSource="{Binding ReliefLevels}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReliefLevelItem">
+                <Button Classes="prow" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}"
+                        Command="{Binding $parent[UserControl].((vm:ProjectViewModel)DataContext).PickReliefLevelCommand}" CommandParameter="{Binding}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="mono faint" FontSize="10" Text="{Binding Count}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Border Width="18" Height="18" CornerRadius="4" Background="{Binding Brush}" BorderBrush="{DynamicResource Smoke}" BorderThickness="1" />
+                      <TextBlock Classes="mono" FontSize="12" Text="{Binding Label}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </DockPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Margin="2,8,0,0"
+                     Text="Mais baixo em azul, mais alto em vermelho e marrom. Pinte com o Terreno (ou o modo terreno do Carimbo, Balde e Forma); encostas e paredões saem das regras do mapa." />
+        </StackPanel>
+      </ScrollViewer>
+    </Panel>
+  </DockPanel>
+</UserControl>

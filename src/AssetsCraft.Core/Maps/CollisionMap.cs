@@ -17,7 +17,7 @@ public readonly record struct CollisionBox(int X, int Y, int W, int H)
 /// <summary>
 /// The game's collision for one map, as the collision editor sees it: the ground rule (cells of the
 /// <see cref="Layer"/> whose char is one of <see cref="SolidChars"/> are walls), cells forced solid or free on top
-/// of it, and free boxes in pixels (buildings and props baked into the ground PNGs). Saved next to the game's map
+/// of it, and free boxes in pixels (buildings and props drawn in the ground tiles). Saved next to the game's map
 /// file as &lt;map&gt;.collision.json, which the game reads on load.
 /// </summary>
 public sealed class CollisionMap

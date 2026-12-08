@@ -95,7 +95,7 @@ public sealed partial class MainWindowViewModel
                       $"a imagem {relative} com o nome \"celula_{t.X}_{t.Y}\" e \"cellTiles\" {{\"{t.X},{t.Y}\": \"celula_{t.X}_{t.Y}\"}} " +
                       $"nessa camada, gerando a {newest}. Preserve isso.");
             foreach (var a in _allAssets) a.RefreshState();
-            return (true, $"Aplicado {what} do mapa “{mapItem.Name}” → {newest}. Para o jogo ver: Enviar ao jogo (com o export baked).");
+            return (true, $"Aplicado {what} do mapa “{mapItem.Name}” → {newest}. Para o jogo ver: Enviar ao jogo.");
         }
         catch (Exception ex)
         {

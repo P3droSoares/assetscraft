@@ -86,7 +86,7 @@ public sealed partial class LibraryEntryRow : LibraryRow
 
     /// <summary>
     /// The big picture on hover: the sprite (scaled up crisp), the image, or the map rendered (newest render of its
-    /// conversation, else the baked ground). Null when there is nothing to show.
+    /// conversation, else its XML tile layers drawn small). Null when there is nothing to show.
     /// </summary>
     public IImage? Preview
     {
@@ -397,13 +397,13 @@ public sealed partial class LibraryViewModel : ObservableObject
                                             && new FileInfo(e.FullPath).Length < 40_000_000:
                     return Fit(new Bitmap(e.FullPath));
                 case LibraryKind.Map:
-                    // the conversation's render has every layer; the baked map only the ground the game draws
+                    // the conversation's render has every layer; the XML only the tile layers the game draws
                     var render = row.Conversations
                         .Where(c => c.Project.Kind == AssetKind.Map)
                         .SelectMany(c => ProjectSession.ListSprites(c.Project))
                         .OrderByDescending(f => f.LastWriteTimeUtc)
                         .FirstOrDefault();
-                    return render is not null ? Fit(new Bitmap(render.FullName)) : BakedPreview(e);
+                    return render is not null ? Fit(new Bitmap(render.FullName)) : XmlMapPreview(e);
             }
         }
         catch (Exception) { }
@@ -431,39 +431,71 @@ public sealed partial class LibraryViewModel : ObservableObject
     private static PixelSize Scaled(PixelSize size, double scale) =>
         new(Math.Max(1, (int)Math.Round(size.Width * scale)), Math.Max(1, (int)Math.Round(size.Height * scale)));
 
-    /// <summary>The ground baked for the game (maps/baked/&lt;map&gt;/baked.json + PNG chunks), put together small.</summary>
-    private static Bitmap? BakedPreview(LibraryEntry e)
+    /// <summary>
+    /// A map in XML (maps/&lt;mapa&gt;.xml): its Tilemap layers (&lt;Tileset region tileWidth tileHeight&gt;texture +
+    /// &lt;Tiles&gt; indices, -1 = empty) drawn from bottom to top, small.
+    /// </summary>
+    private static Bitmap? XmlMapPreview(LibraryEntry e)
     {
-        var dir = Path.Combine(Path.GetDirectoryName(e.FullPath) ?? "", "baked", Path.GetFileNameWithoutExtension(e.FullPath));
-        var json = Path.Combine(dir, "baked.json");
-        if (!File.Exists(json)) return null;
-        using var doc = JsonDocument.Parse(File.ReadAllBytes(json));
-        var root = doc.RootElement;
-        int Int(JsonElement el, string name) => el.TryGetProperty(name, out var v) && v.TryGetInt32(out var i) ? i : 0;
-        int w = Int(root, "pixelWidth"), h = Int(root, "pixelHeight");
-        if (w <= 0 || h <= 0 || !root.TryGetProperty("chunks", out var chunks) || chunks.ValueKind != JsonValueKind.Array) return null;
+        if (!e.FullPath.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) return null;
+        var contentRoot = ContentRootOf(e);
+        var root = System.Xml.Linq.XDocument.Load(e.FullPath).Root;
+        if (root is null || root.Name.LocalName != "Map") return null;
+        int Attr(System.Xml.Linq.XElement el, string name) => int.TryParse((string?)el.Attribute(name), out var v) ? v : 0;
+        int w = Attr(root, "width") * Attr(root, "tileWidth"), h = Attr(root, "height") * Attr(root, "tileHeight");
+        if (w <= 0 || h <= 0) return null;
 
         var scale = Math.Min(1, Math.Min((double)PreviewWidth / w, (double)PreviewHeight / h));
         var target = new RenderTargetBitmap(Scaled(new PixelSize(w, h), scale));
-        var loaded = new List<Bitmap>();
+        var textures = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var ctx = target.CreateDrawingContext();
             using var _ = ctx.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality });
-            foreach (var c in chunks.EnumerateArray())
+            foreach (var layer in root.Element("Layers")?.Elements("Layer") ?? [])
             {
-                var file = c.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String ? Path.Combine(dir, f.GetString()!) : null;
-                if (file is null || !File.Exists(file)) continue;
-                var bmp = new Bitmap(file);
-                loaded.Add(bmp);
-                ctx.DrawImage(bmp, new Rect(Int(c, "x") * scale, Int(c, "y") * scale, bmp.PixelSize.Width * scale, bmp.PixelSize.Height * scale));
+                var file = Path.Combine(contentRoot, layer.Value.Trim());
+                if (!File.Exists(file)) continue;
+                var tm = System.Xml.Linq.XDocument.Load(file).Root;
+                var ts = tm?.Element("Tileset");
+                if (ts is null) continue;
+                var texRel = ts.Value.Trim();
+                if (!textures.TryGetValue(texRel, out var tex))
+                {
+                    var texPath = Path.Combine(contentRoot, Path.HasExtension(texRel) ? texRel : texRel + ".png");
+                    if (!File.Exists(texPath)) continue;
+                    textures[texRel] = tex = new Bitmap(texPath);
+                }
+                var region = ((string?)ts.Attribute("region") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+                int tw = Attr(ts, "tileWidth"), th = Attr(ts, "tileHeight");
+                if (region.Length < 4 || tw <= 0 || th <= 0) continue;
+                var columns = region[2] / tw;
+                var rows = (tm!.Element("Tiles")?.Value ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                for (var y = 0; y < rows.Length; y++)
+                {
+                    var cells = rows[y].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    for (var x = 0; x < cells.Length; x++)
+                    {
+                        if (!int.TryParse(cells[x], out var t) || t < 0) continue;
+                        var src = new Rect(region[0] + t % columns * tw, region[1] + t / columns * th, tw, th);
+                        ctx.DrawImage(tex, src, new Rect(x * tw * scale, y * th * scale, tw * scale, th * scale));
+                    }
+                }
             }
         }
         finally
         {
-            foreach (var b in loaded) b.Dispose();
+            foreach (var b in textures.Values) b.Dispose();
         }
         return target;
+    }
+
+    /// <summary>The game's Content folder of an entry: the folder above "maps/" for a map.</summary>
+    private static string ContentRootOf(LibraryEntry e)
+    {
+        var full = Path.GetFullPath(e.FullPath);
+        var rel = e.Key.Replace('/', Path.DirectorySeparatorChar);
+        return full.EndsWith(rel, StringComparison.OrdinalIgnoreCase) ? full[..^rel.Length] : Path.GetDirectoryName(Path.GetDirectoryName(full)!)!;
     }
 
     private Bitmap? Texture(string path)

@@ -2,96 +2,91 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using AssetsCraft.Core.Maps;
+using HandEntry = AssetsCraft.Core.Maps.MapEditor.HandEntry;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-public enum PaintTool { Pencil, Rect, Fill, Eraser, Picker }
-
-/// <summary>A terrain char of the paint layer, with the tile it usually draws (for the swatch).</summary>
-public sealed partial class PaintBrushItem(char ch, int sampleTile, int count, MapDocument doc) : ObservableObject
+/// <summary>
+/// A material of the paint layer (a char of the map: grama, água, trilha…): what the cell is in the game (footstep
+/// sound, walk or wall, farming), with the tile it usually draws.
+/// </summary>
+public sealed partial class PaintBrushItem(char ch, int sampleTile, int count, MapDocument doc, MapMaterials.Material? material = null) : ObservableObject
 {
+    /// <summary>
+    /// For chars that draw no single tile (sprites: trees, houses, lamps): a crop of the layer's render around a cell
+    /// that uses it, in pixels of <see cref="CropPath"/>.
+    /// </summary>
+    public string? CropPath { get; init; }
+    public Avalonia.PixelRect CropRect { get; init; }
+
     public char Char { get; } = ch;
     public int SampleTile { get; } = sampleTile;
     public int Count { get; } = count;
     public MapDocument Document { get; } = doc;
-    public string Label => Char == ' ' ? "vazio" : $"'{Char}'";
-    public string Tip => $"{Label} · {(Count == 0 ? "ainda não usado nesta camada" : $"{Count} células")}" +
-                         (SampleTile >= 0 && Document.TileName(SampleTile) is { Length: > 0 } n ? $" · {n}" : "");
+    /// <summary>The material's name (from the map source), or the char itself.</summary>
+    public string Label => material?.Name ?? (Char == ' ' ? "Vazio" : $"'{Char}'");
+    public string CharText => Char == ' ' ? "vazio" : Char.ToString();
+    /// <summary>How the game treats it (footsteps, walk or wall, farming), when the map source says.</summary>
+    public string? Info => material?.Info;
+    public string CountText => Count == 0 ? "ainda não usado" : Count == 1 ? "1 célula" : $"{Count:N0} células";
+    public string Detail => Info ?? CountText;
+    public string Tip => $"{Label} ('{CharText}') · {CountText}" + (Info is { } i ? $"\n{i}" : "") +
+                         (SampleTile >= 0 && Document.TileName(SampleTile) is { Length: > 0 } n ? $"\ndesenho: {n}" : "");
     [ObservableProperty] private bool _isSelected;
 }
 
-/// <summary>What the map canvas asks of the paint mode (implemented by <see cref="ProjectViewModel"/>).</summary>
+/// <summary>What the map canvas asks of the map tools (implemented by <see cref="ProjectViewModel"/>).</summary>
 public interface IMapPainter
 {
-    bool IsPainting { get; }
-    int BrushSize { get; }
-    /// <summary>Area of the rectangle being dragged (Retângulo), for the preview.</summary>
-    MapArea? PaintShape { get; }
-    /// <summary>Pending cells: what each would draw (-1 = emptied).</summary>
+    /// <summary>Cells edited and not drawn by the version on screen yet: what each draws (-1 = emptied).</summary>
     IReadOnlyDictionary<(int X, int Y), int> PaintPreview { get; }
-    void PaintBegin(int x, int y);
-    void PaintMove(int x, int y);
-    void PaintEnd();
-    void PaintPick(int x, int y);
-    void PaintUndo();
-    void PaintKey(PaintTool tool);
+    /// <summary>The tool under the cursor: preview tiles and highlighted cells.</summary>
+    MapBrush Brush { get; }
+    /// <summary>Destaque da camada atual (H): its name, or null when off.</summary>
+    string? HighlightLayer { get; }
+    bool ToolPress(MapPointer p, Avalonia.Input.MouseButton button);
+    void ToolMove(MapPointer p);
+    void ToolRelease(MapPointer p, Avalonia.Input.MouseButton button);
+    void ToolLeave();
+    void ToolModifiers(Avalonia.Input.KeyModifiers mods);
+    bool ToolKey(Avalonia.Input.Key key, Avalonia.Input.KeyModifiers mods);
     event Action? PaintChanged;
 }
 
 /// <summary>
-/// Pintar: hand painting like Tiled, straight on the map. Terrain paints the char of a layer (what the game's map file
-/// stores; borders come out right because the rules run again on Aplicar); Tile exato puts one specific tile on a cell
-/// (only the drawing: the game sees it through the baked map). Changes stay pending, shown on the map, until Aplicar
-/// writes them into the map source and renders a new version.
+/// Painting the map by hand, like Tiled (the tools are in ProjectViewModel.TileTools): terrain paints the char of a layer
+/// (what the game's map file stores) and keeps the tile the palette shows as an exact tile, so the painted cell stays as
+/// painted whatever the map rules say; tiles from the tileset, captured or pasted are exact tiles.
+/// Saving is Tiled's: strokes change the map in memory (● Não salvo), Ctrl+Z / Ctrl+Y walk its undo stack, Ctrl+S writes
+/// the map source and, when the map is in the game, the game's map XML; a version renders behind the save. A source
+/// changed outside is reloaded when nothing is unsaved, else a bar asks.
 /// </summary>
 public sealed partial class ProjectViewModel : IMapPainter
 {
     private readonly record struct PendingCell(char? Char, bool SetsTile, int? Tile);
 
+    /// <summary>The stroke being drawn (mouse down): it goes into the document when the mouse goes up.</summary>
     private readonly Dictionary<(string Layer, int X, int Y), PendingCell> _pending = [];
-    private readonly Stack<List<((string, int, int) Key, PendingCell? Before)>> _undo = new();
     private List<((string, int, int) Key, PendingCell? Before)>? _stroke;
     private HashSet<(string, int, int)>? _strokeKeys;
-    private (int X, int Y)? _strokeLast;
-    private (int X, int Y)? _shapeFrom;
     private Dictionary<(int X, int Y), int> _preview = [];
     private Dictionary<char, int> _samples = [];
 
     public event Action? PaintChanged;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MapHoverText), nameof(IsSelecting))]
-    private bool _isPainting;
-
-    public bool IsSelecting => !IsPainting;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPencil), nameof(IsRectTool), nameof(IsFillTool), nameof(IsEraser), nameof(IsPicker))]
-    private PaintTool _paintTool = PaintTool.Pencil;
-
-    public bool IsPencil => PaintTool == PaintTool.Pencil;
-    public bool IsRectTool => PaintTool == PaintTool.Rect;
-    public bool IsFillTool => PaintTool == PaintTool.Fill;
-    public bool IsEraser => PaintTool == PaintTool.Eraser;
-    public bool IsPicker => PaintTool == PaintTool.Picker;
-
-    public static readonly int[] BrushSizes = [1, 2, 3, 5, 9];
-    public IReadOnlyList<int> BrushSizeList => BrushSizes;
-    [ObservableProperty] private int _brushSize = 1;
-
     public ObservableCollection<string> PaintLayerNames { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PaintLayerIsRaw), nameof(CanPaintTerrain))]
+    [NotifyPropertyChangedFor(nameof(PaintLayerIsRaw), nameof(CanPaintTerrain), nameof(HighlightLayer))]
     private string? _paintLayer;
 
     public bool PaintLayerIsRaw => PaintLayerDoc?.Raw == true;
     public bool CanPaintTerrain => !PaintLayerIsRaw;
     private MapLayer? PaintLayerDoc => Map?.Layers.FirstOrDefault(l => l.Name == PaintLayer);
 
-    /// <summary>False = terreno (char); true = tile exato (<see cref="SelectedTile"/>).</summary>
+    /// <summary>The palette shows the tileset (true: tiles become the stamp) or the terrains of the layer (false).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PaintsTerrain), nameof(PaintTileText))]
+    [NotifyPropertyChangedFor(nameof(PaintsTerrain))]
     private bool _paintExactTile;
 
     public bool PaintsTerrain => !PaintExactTile;
@@ -99,70 +94,59 @@ public sealed partial class ProjectViewModel : IMapPainter
     public ObservableCollection<PaintBrushItem> PaintBrushes { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PaintBrushText))]
+    [NotifyPropertyChangedFor(nameof(PaintBrushText), nameof(PaintBrushDetail))]
     private PaintBrushItem? _selectedBrush;
 
-    public string PaintBrushText => SelectedBrush is { } b ? $"Pincel {b.Tip}" : "Escolha um terreno";
-    public string PaintTileText => HasSelectedTile ? $"Tile #{SelectedTile}{(Map!.TileName(SelectedTile) is { Length: > 0 } n ? " · " + n : "")}"
-        : "Escolha o tile no Tileset ou com o conta-gotas (botão direito)";
+    public string PaintBrushText => SelectedBrush is { } b ? $"{b.Label} · '{b.CharText}'" : "Escolha um material";
+    public string PaintBrushDetail => SelectedBrush is { } b ? b.Info ?? $"{b.CountText} em {PaintLayer}" : $"camada {PaintLayer}";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPendingPaint), nameof(PendingPaintText))]
-    [NotifyCanExecuteChangedFor(nameof(ApplyPaintCommand), nameof(DiscardPaintCommand), nameof(UndoPaintCommand))]
-    private int _pendingPaintCount;
-
-    public bool HasPendingPaint => PendingPaintCount > 0;
-    public string PendingPaintText => PendingPaintCount == 1 ? "1 célula pintada" : $"{PendingPaintCount} células pintadas";
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ApplyPaintCommand), nameof(DiscardPaintCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowPaintStatusLine))]
     private bool _isApplyingPaint;
 
-    [ObservableProperty] private string? _paintStatus;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPaintStatusLine))]
+    private string? _paintStatus;
+
+    /// <summary>The status line under the map (while saving, the notice with the spinner shows it instead).</summary>
+    public bool ShowPaintStatusLine => PaintStatus is not null && !IsApplyingPaint;
     [ObservableProperty] private bool _paintFailed;
 
-    public MapArea? PaintShape { get; private set; }
     public IReadOnlyDictionary<(int X, int Y), int> PaintPreview => _preview;
-
-    partial void OnIsPaintingChanged(bool value)
-    {
-        if (!value && (ShowsPaintOptions || MapTool == MapTool.Relief)) MapTool = MapTool.Select;
-        if (value) RefreshPaintChoices();
-        PaintShape = null;
-        PaintChanged?.Invoke();
-    }
 
     partial void OnPaintLayerChanged(string? value)
     {
         RefreshBrushes();
         if (PaintLayerIsRaw) PaintExactTile = true;
+        NotifyHand();
+        ForgetRegion();
+        RefreshBrush();
     }
 
     partial void OnSelectedBrushChanged(PaintBrushItem? value)
     {
         foreach (var b in PaintBrushes) b.IsSelected = b == value;
-        foreach (var l in ReliefLevels) l.IsSelected = MapTool == MapTool.Relief && l.Char == value?.Char;
-        if (value is not null) PaintExactTile = false;
+        foreach (var l in ReliefLevels) l.IsSelected = l.Char == value?.Char;
+        NotifyHand();
+        RefreshBrush();
     }
 
-    partial void OnSelectedTileChanged(int value) => OnPropertyChanged(nameof(PaintTileText));
+    partial void OnSelectedTileChanged(int value) => OnPropertyChanged(nameof(StampText));
 
-    [RelayCommand]
-    private void SetPaintMode(string? on) => IsPainting = on == "1";
-
-    [RelayCommand]
-    private void SetPaintTool(string? tool)
-    {
-        if (Enum.TryParse<PaintTool>(tool, out var t)) PaintTool = t;
-    }
-
+    /// <summary>Palette tab: Materiais (0) or Tileset (1).</summary>
     [RelayCommand]
     private void SetPaintKind(string? exact) => PaintExactTile = exact == "1" || PaintLayerIsRaw;
 
+    /// <summary>A material of the menu: it goes in hand and the Terreno tool takes it (as clicking a terrain in Tiled).</summary>
     [RelayCommand]
-    private void PickBrush(PaintBrushItem? brush) => SelectedBrush = brush;
+    private void PickBrush(PaintBrushItem? brush)
+    {
+        if (brush is null) return;
+        SelectedBrush = brush;
+        if (!TerrainFillMode || !UsesStampActions) MapTool = MapTool.Terrain;
+    }
 
-    /// <summary>Layers and brushes of the version on screen (called when the map changes and when Pintar opens).</summary>
+    /// <summary>Layers and brushes of the version on screen (called when the map changes).</summary>
     private void RefreshPaintChoices()
     {
         if (Map is not { } m) return;
@@ -174,6 +158,9 @@ public sealed partial class ProjectViewModel : IMapPainter
             : m.Layers.FirstOrDefault(l => l.Name is "chao" or "chão" or "ground")?.Name
               ?? m.Layers.FirstOrDefault(l => l.Visible && !l.Raw)?.Name ?? m.Layers.FirstOrDefault()?.Name;
         RefreshBrushes();
+        RefreshTileGrid();
+        ForgetRegion();
+        SyncDoc();
         RebuildPreview();
     }
 
@@ -202,24 +189,109 @@ public sealed partial class ProjectViewModel : IMapPainter
             }
         foreach (var e in m.Legend.Where(e => e.Layer is null || e.Layer == layer.Name))
             if (e.Char.Length == 1 && !counts.ContainsKey(e.Char[0])) counts[e.Char[0]] = 0;
+        var materials = MaterialsOf(layer.Name);
+        foreach (var c in materials.Keys) counts.TryAdd(c, 0);
         counts.TryAdd(' ', 0);
         foreach (var (c, _) in counts)
             _samples[c] = tiles.TryGetValue(c, out var per) ? per.MaxBy(kv => kv.Value).Key
                 : m.Legend.FirstOrDefault(e => e.Char == c.ToString() && e.Tiles.Count > 0)?.Tiles[0] ?? -1;
+        // chars with no tile of their own (sprites): a crop of the layer image over the first cell that uses them
+        var firstCell = new Dictionary<char, (int X, int Y)>();
+        for (var y = m.Height - 1; y >= 0; y--)
+            for (var x = 0; x < m.Width; x++)
+                if (m.CharAt(layer, x, y) is var ch && _samples.GetValueOrDefault(ch, -1) < 0 && ch != ' ') firstCell.TryAdd(ch, (x, y));
         foreach (var (c, n) in counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key))
-            PaintBrushes.Add(new PaintBrushItem(c, _samples[c], n, m));
+        {
+            var crop = default(Avalonia.PixelRect);
+            string? cropPath = null;
+            if (_samples[c] < 0 && firstCell.TryGetValue(c, out var at) && File.Exists(layer.ImagePath))
+            {
+                // sprites sit on their base cell and grow up: 3 tiles wide, 3 tall, base at the bottom
+                int x0 = Math.Max(0, at.X - 1), y0 = Math.Max(0, at.Y - 2), x1 = Math.Min(m.Width, at.X + 2), y1 = Math.Min(m.Height, at.Y + 1);
+                crop = new Avalonia.PixelRect(x0 * m.TileWidth, y0 * m.TileHeight, (x1 - x0) * m.TileWidth, (y1 - y0) * m.TileHeight);
+                cropPath = layer.ImagePath;
+            }
+            PaintBrushes.Add(new PaintBrushItem(c, _samples[c], n, m, materials.GetValueOrDefault(c)) { CropPath = cropPath, CropRect = crop });
+        }
         SelectedBrush = PaintBrushes.FirstOrDefault(b => b.Char == keep) ?? PaintBrushes.FirstOrDefault(b => b.Char != ' ');
     }
 
     private int SampleFor(char c) => _samples.TryGetValue(c, out var t) ? t : -1;
 
-    // ------------------------------------------------------------------ painting (called by the canvas)
+    // ------------------------------------------------------------------ tileset palette: a grid with a search
+
+    /// <summary>The Tileset tab as the atlas file is laid out (drag an area for a stamp of several tiles) instead of the grid.</summary>
+    [ObservableProperty] private bool _tilesetAsAtlas;
+
+    /// <summary>Words of the tile names to find (all of them, any order); a number finds the tile by index.</summary>
+    [ObservableProperty] private string _tileSearch = "";
+
+    /// <summary>The tiles the grid shows (the search), in tileset order.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TileGridStatus))]
+    private IReadOnlyList<int>? _tileGridTiles;
+
+    partial void OnTileSearchChanged(string value) => RefreshTileGrid();
+
+    public string TileGridStatus => Map is not { } m ? ""
+        : HoverTile >= 0 && HoverTile < m.TileCount ? $"#{HoverTile}" + (m.TileName(HoverTile) is { Length: > 0 } n ? $" · {n}" : "")
+        : TileGridTiles is { } shown && shown.Count != m.TileCount
+            ? (shown.Count == 0 ? "Nenhum tile com esse nome" : $"{shown.Count} de {m.TileCount} tiles")
+            : $"{m.TileCount} tiles";
+
+    private void RefreshTileGrid()
+    {
+        if (Map is not { } m)
+        {
+            TileGridTiles = null;
+            return;
+        }
+        var words = Fold(TileSearch).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => w.TrimStart('#')).Where(w => w.Length > 0).ToArray();
+        if (words.Length == 0)
+        {
+            TileGridTiles = null;
+            return;
+        }
+        var found = new List<int>();
+        for (var t = 0; t < m.TileCount; t++)
+        {
+            var name = Fold(m.TileName(t)).Replace('_', ' ').Replace('-', ' ');
+            var index = t.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (words.All(w => name.Contains(w, StringComparison.Ordinal) || index == w)) found.Add(t);
+        }
+        TileGridTiles = found;
+    }
+
+    /// <summary>Lower case, no accents: "Água" finds "agua".</summary>
+    private static string Fold(string text)
+    {
+        var d = text.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        return new string(d.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+    }
+
+    private (string File, DateTime Time)? _materialsRead;
+    private Dictionary<string, Dictionary<char, MapMaterials.Material>> _materials = [];
+
+    /// <summary>The materials the map source names for a layer (read again when the file changes).</summary>
+    private Dictionary<char, MapMaterials.Material> MaterialsOf(string layer)
+    {
+        if (Map?.Source is not { } s || _session.ResolveWorkspaceFile(s) is not { } file) return [];
+        var time = File.GetLastWriteTimeUtc(file);
+        if (_materialsRead != (file, time))
+        {
+            _materials = MapMaterials.Read(file);
+            _materialsRead = (file, time);
+        }
+        return _materials.GetValueOrDefault(layer) ?? [];
+    }
+
+    // ------------------------------------------------------------------ painting
 
     private bool CanPaintHere(out string? why)
     {
         why = Map is null ? "Sem mapa."
             : IsBusy ? "Espere o Claude terminar para pintar."
-            : IsApplyingPaint ? "Aplicando a pintura anterior…"
             : SelectedSprite is { IsLatest: false } ? "Pinte na versão mais nova (é ela que vira a próxima)."
             : Map.Source is null ? "Esta versão não diz de qual map.json veio."
             : PaintLayerDoc is null ? "Escolha a camada."
@@ -227,280 +299,619 @@ public sealed partial class ProjectViewModel : IMapPainter
         return why is null;
     }
 
-    public void PaintBegin(int x, int y)
+    /// <summary>What the cell shows ahead of the version on screen: the stroke being drawn, then the document's edits.</summary>
+    private PendingCell? PendingAt((string, int, int) key)
     {
-        if (!CanPaintHere(out var why))
-        {
-            PaintStatus = why;
-            PaintFailed = true;
-            return;
-        }
-        if (PaintTool == PaintTool.Picker)
-        {
-            PaintPick(x, y);
-            return;
-        }
-        _stroke = [];
-        _strokeKeys = [];
-        switch (PaintTool)
-        {
-            case PaintTool.Rect:
-                _shapeFrom = (x, y);
-                PaintShape = new MapArea(x, y, 1, 1);
-                PaintChanged?.Invoke();
-                break;
-            case PaintTool.Fill:
-                FloodFill(x, y);
-                break;
-            default:
-                Stamp(x, y);
-                _strokeLast = (x, y);
-                break;
-        }
-        CommitPreview();
-    }
-
-    public void PaintMove(int x, int y)
-    {
-        if (_stroke is null) return;
-        if (PaintTool == PaintTool.Rect && _shapeFrom is { } from)
-        {
-            PaintShape = MapArea.Between(from.X, from.Y, x, y);
-            PaintChanged?.Invoke();
-            return;
-        }
-        if (PaintTool is not (PaintTool.Pencil or PaintTool.Eraser) || _strokeLast is not { } last || last == (x, y)) return;
-        // fast drags skip cells: draw the line between the last two positions
-        int x0 = last.X, y0 = last.Y, dx = Math.Abs(x - x0), dy = -Math.Abs(y - y0), sx = x0 < x ? 1 : -1, sy = y0 < y ? 1 : -1, err = dx + dy;
-        while (true)
-        {
-            Stamp(x0, y0);
-            if (x0 == x && y0 == y) break;
-            var e2 = 2 * err;
-            if (e2 >= dy) { err += dy; x0 += sx; }
-            if (e2 <= dx) { err += dx; y0 += sy; }
-        }
-        _strokeLast = (x, y);
-        CommitPreview();
-    }
-
-    public void PaintEnd()
-    {
-        if (_stroke is null) return;
-        if (PaintTool == PaintTool.Rect && PaintShape is { } area)
-            for (var y = area.Y; y <= area.Bottom; y++)
-                for (var x = area.X; x <= area.Right; x++) SetCell(x, y, erase: false);
-        if (_stroke.Count > 0) _undo.Push(_stroke);
-        _stroke = null;
-        _strokeKeys = null;
-        _strokeLast = null;
-        _shapeFrom = null;
-        PaintShape = null;
-        CommitPreview();
-    }
-
-    /// <summary>Conta-gotas: the brush becomes what is on the cell (terrain char, or the exact tile).</summary>
-    public void PaintPick(int x, int y)
-    {
-        if (Map is not { } m) return;
-        var layer = PaintLayerDoc;
-        if (layer is null || m.TileAt(layer, x, y) < 0 && m.CharAt(layer, x, y) == ' ')
-        {
-            // nothing on the paint layer here: take the layer that draws this cell
-            if (m.TopLayerAt(x, y, IsLayerVisible) is { } top) { PaintLayer = top.Name; layer = top; }
-        }
-        if (layer is null) return;
-        var pending = _pending.TryGetValue((layer.Name, x, y), out var p) ? p : (PendingCell?)null;
-        if (PaintExactTile || layer.Raw)
-        {
-            var t = pending is { SetsTile: true, Tile: { } pt } ? pt : m.TileAt(layer, x, y);
-            if (t >= 0) SelectedTile = t;
-        }
-        else
-        {
-            var c = pending?.Char ?? m.CharAt(layer, x, y);
-            SelectedBrush = PaintBrushes.FirstOrDefault(b => b.Char == c) ?? SelectedBrush;
-        }
-        if (PaintTool == PaintTool.Picker) PaintTool = PaintTool.Pencil;
-    }
-
-    public void PaintUndo()
-    {
-        if (_undo.Count == 0) return;
-        foreach (var (key, before) in _undo.Pop().AsEnumerable().Reverse())
-        {
-            if (before is { } b) _pending[key] = b;
-            else _pending.Remove(key);
-        }
-        CommitPreview();
-    }
-
-    public void PaintKey(PaintTool tool) => PaintTool = tool;
-
-    [RelayCommand(CanExecute = nameof(HasPendingPaint))]
-    private void UndoPaint() => PaintUndo();
-
-    private void Stamp(int cx, int cy)
-    {
-        var r0 = -(BrushSize - 1) / 2;
-        for (var dy = 0; dy < BrushSize; dy++)
-            for (var dx = 0; dx < BrushSize; dx++)
-                SetCell(cx + r0 + dx, cy + r0 + dy, PaintTool == PaintTool.Eraser);
-    }
-
-    private void SetCell(int x, int y, bool erase)
-    {
-        if (Map is not { } m || !m.IsInside(x, y) || PaintLayerDoc is not { } layer) return;
-        var key = (layer.Name, x, y);
-        var had = _pending.TryGetValue(key, out var before);
-        PendingCell next;
-        if (layer.Raw) next = new PendingCell(null, true, erase ? -1 : HasSelectedTile ? SelectedTile : null);
-        else if (erase) next = new PendingCell(' ', false, null);
-        else if (PaintExactTile)
-        {
-            if (!HasSelectedTile) return;
-            next = new PendingCell(had ? before.Char : null, true, SelectedTile);
-        }
-        else
-        {
-            if (SelectedBrush is not { } brush) return;
-            next = new PendingCell(brush.Char, false, null);
-        }
-        if (next.SetsTile && next.Tile is null) return;
-        if (had && before == next) return;
-        if (_strokeKeys!.Add(key)) _stroke!.Add((key, had ? before : null));
-        _pending[key] = next;
-    }
-
-    /// <summary>Balde: the connected cells with the same terrain (or the same tile, for Tile exato).</summary>
-    private void FloodFill(int sx, int sy)
-    {
-        if (Map is not { } m || PaintLayerDoc is not { } layer || !m.IsInside(sx, sy)) return;
-        var byTile = PaintExactTile || layer.Raw;
-        object Key(int x, int y)
-        {
-            var p = _pending.TryGetValue((layer.Name, x, y), out var pc) ? pc : (PendingCell?)null;
-            if (byTile) return p is { SetsTile: true, Tile: { } t } ? t : m.TileAt(layer, x, y);
-            return p?.Char ?? m.CharAt(layer, x, y);
-        }
-        var from = Key(sx, sy);
-        var seen = new HashSet<(int, int)>();
-        var stack = new Stack<(int X, int Y)>();
-        stack.Push((sx, sy));
-        while (stack.Count > 0)
-        {
-            var (x, y) = stack.Pop();
-            if (!m.IsInside(x, y) || !seen.Add((x, y)) || !Equals(Key(x, y), from)) continue;
-            SetCell(x, y, erase: false);
-            stack.Push((x + 1, y)); stack.Push((x - 1, y)); stack.Push((x, y + 1)); stack.Push((x, y - 1));
-        }
+        if (_pending.TryGetValue(key, out var p)) return p;
+        if (_doc is not { } d || !d.Current.TryGetValue(key, out var cur) || cur == d.Rendered[key]) return null;
+        var ch = EffChar(d, key, cur);
+        return LookTile(d, key, cur) is { } t ? new PendingCell(ch, true, t) : new PendingCell(ch, false, null);
     }
 
     private void CommitPreview()
     {
+        if (!_leftDown) ForgetRegion();
         RebuildPreview();
         ReliefVersion++;
-        PendingPaintCount = _pending.Count;
+        if (PaintFailed && _pending.Count > 0) { PaintStatus = null; PaintFailed = false; }
+        NotifyModified();
+        PaintChanged?.Invoke();
+    }
+
+    /// <summary>Cells a stroke touched since the preview was last brought up to date.</summary>
+    private readonly HashSet<(int X, int Y)> _previewDirty = [];
+
+    /// <summary>During a stroke: only the cells it touched are worked out again (not every cell painted and not rendered yet).</summary>
+    private void CommitStrokePreview()
+    {
+        if (Map is not { } m)
+        {
+            CommitPreview();
+            return;
+        }
+        var relief = ReliefLayerName;
+        foreach (var (x, y) in _previewDirty)
+        {
+            // lower layers first, so the top layer's pending tile is the one shown
+            int? shown = null;
+            foreach (var layer in m.Layers)
+                if (layer.Name != relief && PendingAt((layer.Name, x, y)) is { } cell && PreviewTile(layer.Name, cell) is { } t)
+                    shown = t;
+            if (shown is { } tile) _preview[(x, y)] = tile;
+            else _preview.Remove((x, y));
+        }
+        _previewDirty.Clear();
+        ReliefVersion++;
         if (PaintFailed && _pending.Count > 0) { PaintStatus = null; PaintFailed = false; }
         PaintChanged?.Invoke();
     }
 
+    /// <summary>The tile a cell ahead of the version draws; null: only a render knows (a sprite char, back to the rules).</summary>
+    private int? PreviewTile(string layer, PendingCell cell) =>
+        cell.SetsTile ? cell.Tile
+        : cell.Char is { } c ? (c == ' ' ? -1 : layer == PaintLayer && SampleFor(c) is >= 0 and var s ? s : null)
+        : null;
+
     private void RebuildPreview()
     {
+        _previewDirty.Clear();
         var preview = new Dictionary<(int X, int Y), int>(_pending.Count);
         if (Map is { } m)
         {
-            // lower layers first, so the top layer's pending tile is the one shown
+            // lower layers first, so the top layer's tile is the one shown
             var order = m.Layers.Select((l, i) => (l.Name, i)).ToDictionary(p => p.Name, p => p.i);
             var relief = ReliefLayerName;
-            foreach (var ((layerName, x, y), cell) in _pending.OrderBy(p => order.GetValueOrDefault(p.Key.Layer)))
+            var keys = new HashSet<(string Layer, int X, int Y)>(_pending.Keys);
+            if (_doc is { } d)
+                foreach (var (k, cur) in d.Current)
+                    if (cur != d.Rendered[k]) keys.Add(k);
+            foreach (var key in keys.OrderBy(k => order.GetValueOrDefault(k.Layer)))
             {
                 // relief cells show on the relief view, not as tiles
-                if (layerName == relief) continue;
-                var t = cell.SetsTile && cell.Tile is { } exact ? exact
-                    : cell.Char is { } c ? (c == ' ' ? -1 : SampleFor(c))
-                    : -1;
-                preview[(x, y)] = t;
+                if (key.Layer == relief || PendingAt(key) is not { } cell) continue;
+                if (PreviewTile(key.Layer, cell) is { } t) preview[(key.X, key.Y)] = t;
             }
         }
         _preview = preview;
     }
 
-    [RelayCommand(CanExecute = nameof(CanDiscardPaint))]
-    private void DiscardPaint()
+    // ------------------------------------------------------------------ the map as a document, like Tiled
+
+    /// <summary>One stroke (an entry of the undo stack): each cell's hand entries before and after it.</summary>
+    private sealed class PaintStep
     {
+        public Dictionary<(string Layer, int X, int Y), (HandEntry Before, HandEntry After)> Cells { get; } = [];
+    }
+
+    /// <summary>
+    /// A map source open for hand editing, like a document in Tiled: strokes change it in memory and go on its undo
+    /// stack; Ctrl+S writes the cells that differ from the file. Modified = the undo stack is away from where it was saved.
+    /// </summary>
+    private sealed class MapDoc(string file, string source, Dictionary<(string Layer, int X, int Y), HandEntry> fileEntries,
+        (DateTime Time, long Length) stamp)
+    {
+        public string File { get; } = file;
+        public string Source { get; } = source;
+        /// <summary>The source's hand entries as last read or written (cells not here have none).</summary>
+        public Dictionary<(string Layer, int X, int Y), HandEntry> FileEntries { get; set; } = fileEntries;
+        /// <summary>Per touched cell: what the source had, what the document has, what the file has since the last save, and what the version on screen was rendered from.</summary>
+        public Dictionary<(string Layer, int X, int Y), HandEntry> Base { get; } = [];
+        public Dictionary<(string Layer, int X, int Y), HandEntry> Current { get; } = [];
+        public Dictionary<(string Layer, int X, int Y), HandEntry> OnDisk { get; } = [];
+        public Dictionary<(string Layer, int X, int Y), HandEntry> Rendered { get; } = [];
+        /// <summary>What the version on screen drew on the cell when it was first touched: the look of <see cref="Base"/>.</summary>
+        public Dictionary<(string Layer, int X, int Y), (char Char, int Tile)> BaseLook { get; } = [];
+        public List<PaintStep> Steps { get; } = [];
+        public int Index { get; set; }
+        /// <summary>Where the undo stack was when last saved; -1 once undo/redo can no longer reach that state.</summary>
+        public int Clean { get; set; }
+        public bool Modified => Index != Clean;
+        public bool Unsaved => Modified || Current.Any(kv => kv.Value != OnDisk[kv.Key]);
+        /// <summary>The file as the app last read or wrote it: any other time/length is a change from outside.</summary>
+        public (DateTime Time, long Length) Stamp { get; set; } = stamp;
+        /// <summary>Changed outside while there were unsaved edits (the bar asks: Recarregar / Ignorar).</summary>
+        public (DateTime Time, long Length)? ChangedOnDisk { get; set; }
+    }
+
+    private const int UndoLimit = 500;
+
+    /// <summary>Every map source of this conversation with hand edits, by file.</summary>
+    private readonly Dictionary<string, MapDoc> _docs = [];
+    /// <summary>The document of the map on screen (null: nothing edited in it yet, or an older version is on screen).</summary>
+    private MapDoc? _doc;
+    private bool _saving, _saveAgain, _rendering;
+    private Avalonia.Threading.DispatcherTimer? _diskWatch;
+
+    /// <summary>A saved state waiting for its version: what it draws, and what to tell the assistant.</summary>
+    private sealed class RenderJob
+    {
+        public Dictionary<(string Layer, int X, int Y), HandEntry> Drawn { get; set; } = [];
+        public int Cells { get; set; }
+        public HashSet<string> Layers { get; } = [];
+    }
+
+    private readonly Dictionary<MapDoc, RenderJob> _toRender = [];
+    private string _savedNote = "Salvo";
+    /// <summary>Last version made by saving the painting: replaced (deleted) by the next one, so saves don't pile up 40 MB versions.</summary>
+    private string? _lastPaintVersion;
+    private DateTime _paintNotedAt;
+    private int _paintNoteCells;
+
+    /// <summary>Hand edits (map or collision) not saved yet: ● in the bar, and a question before the app closes.</summary>
+    public bool IsMapModified => _docs.Values.Any(d => d.Unsaved) || IsCollisionDirty;
+
+    /// <summary>The map source changed outside the editor (Claude, a text editor) while there were unsaved edits.</summary>
+    public bool MapChangedOnDisk => _docs.Values.Any(d => d.ChangedOnDisk is not null);
+
+    public string MapModifiedText
+    {
+        get
+        {
+            var cells = _docs.Values.Sum(d => d.Current.Count(kv => kv.Value != d.OnDisk[kv.Key]));
+            var parts = new List<string>();
+            if (cells > 0) parts.Add(cells == 1 ? "1 célula" : $"{cells} células");
+            if (IsCollisionDirty) parts.Add("colisão");
+            return "Não salvo" + (parts.Count > 0 ? " · " + string.Join(" e ", parts) : "") + " · Ctrl+S salva";
+        }
+    }
+
+    partial void OnIsCollisionDirtyChanged(bool value) => NotifyModified();
+
+    private void NotifyModified()
+    {
+        OnPropertyChanged(nameof(IsMapModified));
+        OnPropertyChanged(nameof(MapModifiedText));
+        OnPropertyChanged(nameof(MapChangedOnDisk));
+    }
+
+    private void UpdateSaving() => IsApplyingPaint = _rendering || _saving;
+
+    /// <summary>The document of the map on screen, after the map changed (a new version, another map).</summary>
+    private void SyncDoc() =>
+        _doc = Map?.Source is { } s && SelectedSprite is not { IsLatest: false } && _session.ResolveWorkspaceFile(s) is { } f
+            ? _docs.GetValueOrDefault(f) : null;
+
+    /// <summary>The document of the map on screen, opened (its hand entries read) on the first stroke.</summary>
+    private MapDoc? OpenDoc()
+    {
+        if (_doc is not null) return _doc;
+        if (Map?.Source is not { } source || _session.ResolveWorkspaceFile(source) is not { } file) return null;
+        if (!_docs.TryGetValue(file, out var doc))
+        {
+            doc = new MapDoc(file, source, MapEditor.ReadHand(file), StampOf(file));
+            _docs[file] = doc;
+            WatchDisk();
+        }
+        return _doc = doc;
+    }
+
+    private void TouchCell(MapDoc doc, MapDocument m, (string Layer, int X, int Y) key)
+    {
+        if (doc.Base.ContainsKey(key)) return;
+        var entry = doc.FileEntries.GetValueOrDefault(key);
+        doc.Base[key] = doc.Current[key] = doc.OnDisk[key] = doc.Rendered[key] = entry;
+        doc.BaseLook[key] = m.Layers.FirstOrDefault(l => l.Name == key.Layer) is { } layer
+            ? (m.CharAt(layer, key.X, key.Y), m.TileAt(layer, key.X, key.Y)) : (' ', -1);
+    }
+
+    /// <summary>
+    /// What a stroke's cell becomes in the source. Terrain keeps the tile the palette shows as an exact tile (the
+    /// painted cell stays as painted, whatever the map rules say; the neighbours keep the rules); the relief paints
+    /// heights only; tiles (stamp, tileset, index layers) are exact tiles and keep the char.
+    /// </summary>
+    private HandEntry ToEntry((string Layer, int X, int Y) key, PendingCell cell, HandEntry before)
+    {
+        var (paint, tile) = (before.Paint, before.Tile);
+        if (cell.Char is { } c)
+        {
+            paint = c.ToString();
+            tile = null;
+            if (!cell.SetsTile && key.Layer != ReliefLayerName && Map?.Layers.FirstOrDefault(l => l.Name == key.Layer) is { Raw: false })
+                tile = c == ' ' ? "-1" : key.Layer == PaintLayer && SampleFor(c) is >= 0 and var s ? s.ToString() : null;
+        }
+        if (cell.SetsTile) tile = cell.Tile?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new HandEntry(paint, tile);
+    }
+
+    private static char EffChar(MapDoc doc, (string, int, int) key, HandEntry e) =>
+        e.Paint is { Length: 1 } p ? p[0] : doc.BaseLook[key].Char;
+
+    /// <summary>The tile a cell shows with these entries, as far as the app can tell without the rules (null: only a render knows).</summary>
+    private int? LookTile(MapDoc doc, (string Layer, int X, int Y) key, HandEntry e)
+    {
+        if (e == doc.Base[key]) return doc.BaseLook[key].Tile;
+        if (e.Tile is { } t) return ExactTile(t);
+        if (e.Paint is { Length: 1 } p) return p[0] == ' ' ? -1 : key.Layer == PaintLayer && SampleFor(p[0]) is >= 0 and var s ? s : null;
+        return doc.BaseLook[key].Tile;
+    }
+
+    /// <summary>The tile the game gets for these entries: exact tiles only (the rest comes with the version).</summary>
+    private static int? GameTile(MapDoc doc, (string, int, int) key, HandEntry e) =>
+        e == doc.Base[key] ? doc.BaseLook[key].Tile : e.Tile is { } t ? ExactTile(t) : null;
+
+    private static int? ExactTile(string json) =>
+        int.TryParse(json, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var i) ? i
+        : json == "null" ? -1 : null;
+
+    /// <summary>Mouse up: the stroke goes into the document (in memory) as one step of the undo stack.</summary>
+    private void CommitStroke()
+    {
+        if (_pending.Count == 0)
+        {
+            CommitPreview();
+            return;
+        }
+        var cells = new Dictionary<(string Layer, int X, int Y), PendingCell>(_pending);
         _pending.Clear();
-        _undo.Clear();
+        MapDoc? doc;
+        try
+        {
+            doc = Map is null ? null : OpenDoc();
+        }
+        catch (Exception ex)
+        {
+            PaintStatus = "Não consegui ler o map.json: " + ex.Message;
+            PaintFailed = true;
+            CommitPreview();
+            return;
+        }
+        if (doc is null || Map is not { } m)
+        {
+            PaintStatus = Map?.Source is { } s ? $"Não achei {s} nesta conversa." : "Esta versão não diz de qual map.json veio.";
+            PaintFailed = true;
+            CommitPreview();
+            return;
+        }
+        var step = new PaintStep();
+        foreach (var (key, cell) in cells)
+        {
+            TouchCell(doc, m, key);
+            var before = doc.Current[key];
+            var after = ToEntry(key, cell, before);
+            if (after == before) continue;
+            step.Cells[key] = (before, after);
+            doc.Current[key] = after;
+        }
+        if (step.Cells.Count > 0) PushStep(doc, step);
+        CommitPreview();
+    }
+
+    private static void PushStep(MapDoc doc, PaintStep step)
+    {
+        // a new edit drops what Ctrl+Y could put back; if the saved state was there, it is out of reach now
+        if (doc.Index < doc.Steps.Count)
+        {
+            doc.Steps.RemoveRange(doc.Index, doc.Steps.Count - doc.Index);
+            if (doc.Clean > doc.Index) doc.Clean = -1;
+        }
+        doc.Steps.Add(step);
+        doc.Index++;
+        if (doc.Steps.Count <= UndoLimit) return;
+        doc.Steps.RemoveAt(0);
+        doc.Index--;
+        doc.Clean = doc.Clean > 0 ? doc.Clean - 1 : -1;
+    }
+
+    /// <summary>Ctrl+Z: the last stroke comes off the document (in memory; Ctrl+S writes it).</summary>
+    public void PaintUndo()
+    {
+        if (_stroke is not null) return;
+        if (_doc is not { Index: > 0 } doc)
+        {
+            PaintStatus = "Nada para desfazer.";
+            PaintFailed = false;
+            return;
+        }
+        var step = doc.Steps[--doc.Index];
+        foreach (var (key, (before, _)) in step.Cells) doc.Current[key] = before;
         PaintStatus = null;
         PaintFailed = false;
         CommitPreview();
     }
 
-    private bool CanDiscardPaint() => HasPendingPaint && !IsApplyingPaint;
-
-    /// <summary>Writes the pending cells into the map source and renders a new version (no Claude involved).</summary>
-    [RelayCommand(CanExecute = nameof(CanDiscardPaint))]
-    private async Task ApplyPaint()
+    /// <summary>Ctrl+Y: the last stroke undone goes back into the document.</summary>
+    public void PaintRedo()
     {
-        if (!CanPaintHere(out var why) || Map?.Source is not { } source)
+        if (_stroke is not null) return;
+        if (_doc is not { } doc || doc.Index >= doc.Steps.Count)
         {
-            PaintStatus = why;
-            PaintFailed = true;
+            PaintStatus = "Nada para refazer.";
+            PaintFailed = false;
             return;
         }
-        var sourceFile = _session.ResolveWorkspaceFile(source);
-        if (sourceFile is null)
-        {
-            PaintStatus = $"Não achei {source} nesta conversa.";
-            PaintFailed = true;
-            return;
-        }
-
-        var byLayer = _pending.GroupBy(p => p.Key.Layer).ToList();
-        var count = _pending.Count;
-        IsApplyingPaint = true;
+        var step = doc.Steps[doc.Index++];
+        foreach (var (key, (_, after)) in step.Cells) doc.Current[key] = after;
+        PaintStatus = null;
         PaintFailed = false;
-        PaintStatus = $"Aplicando {count} células e renderizando o mapa…";
+        CommitPreview();
+    }
+
+    // ------------------------------------------------------------------ Ctrl+S
+
+    /// <summary>Ctrl+S: the hand edits go into the map source (and the game's map XML) and the collision is saved; a version renders behind.</summary>
+    [RelayCommand]
+    private Task SaveMap() => SaveMapAsync();
+
+    /// <summary>Writes every unsaved map document of the conversation and the collision. False: something could not be saved (the status says why).</summary>
+    public async Task<bool> SaveMapAsync()
+    {
+        if (_saving)
+        {
+            _saveAgain = true;
+            return true;
+        }
+        if (!IsMapModified)
+        {
+            PaintStatus = "Nada para salvar: o mapa está igual ao arquivo.";
+            PaintFailed = false;
+            return true;
+        }
+        if (IsBusy)
+        {
+            PaintStatus = "Espere o Claude terminar para salvar (ele pode estar mexendo no mesmo map.json).";
+            PaintFailed = true;
+            return false;
+        }
+        _saving = true;
+        UpdateSaving();
+        var ok = true;
         try
         {
-            var (ok, output) = await Task.Run(async () =>
+            do
             {
-                foreach (var g in byLayer)
-                {
-                    var chars = g.Where(p => p.Value.Char is not null).ToDictionary(p => (p.Key.X, p.Key.Y), p => p.Value.Char!.Value);
-                    var tiles = g.Where(p => p.Value.SetsTile).ToDictionary(p => (p.Key.X, p.Key.Y), p => p.Value.Tile);
-                    MapEditor.ApplyPaint(sourceFile, g.Key, chars, tiles);
-                }
-                return await MapEditor.RenderAsync(Project.Path, source);
-            });
-            if (!ok)
+                _saveAgain = false;
+                foreach (var doc in _docs.Values.Where(d => d.Unsaved).ToList())
+                    ok &= await SaveDocAsync(doc);
+            } while (_saveAgain);
+            if (IsCollisionDirty)
             {
-                PaintStatus = "A pintura foi gravada no map.json, mas o render falhou: " + LastLines(output, 3);
-                PaintFailed = true;
-                return;
+                await SaveCollision();
+                ok &= !CollisionFailed;
             }
-            var layers = string.Join(", ", byLayer.Select(g => $"{g.Key} ({g.Count()})"));
-            RefreshFiles();
-            if (Sprites.FirstOrDefault() is { } newest) SelectedSprite = newest;
-            var version = Sprites.FirstOrDefault()?.VersionLabel ?? "nova versão";
-            _session.AddAppChange(
-                $"Pintura à mão: {count} células em {layers} → {version}",
-                $"O usuário pintou {count} células à mão em {source} (camadas {layers}), gerando a {version}. A pintura está no " +
-                "fim dos \"ops\" de cada camada (op \"paint\") e em \"cellTiles\" (tiles exatos). Preserve esses dados nas próximas mudanças.");
-            _pending.Clear();
-            _undo.Clear();
-            PaintStatus = $"Aplicado: {version}";
-            CommitPreview();
+        }
+        finally
+        {
+            _saving = false;
+            UpdateSaving();
+            NotifyModified();
+        }
+        return ok;
+    }
+
+    private async Task<bool> SaveDocAsync(MapDoc doc)
+    {
+        var index = doc.Index;
+        var changes = doc.Current.Where(kv => kv.Value != doc.OnDisk[kv.Key]).ToDictionary(kv => kv.Key, kv => kv.Value);
+        if (changes.Count == 0)
+        {
+            doc.Clean = index;
+            return true;
+        }
+        // the game gets the chars that changed and the exact tiles; what only the rules draw comes with the version
+        var gameCells = changes.GroupBy(c => c.Key.Layer).ToDictionary(g => g.Key, g => g.Select(c =>
+        {
+            var was = doc.OnDisk[c.Key];
+            char? ch = c.Value.Paint != was.Paint ? EffChar(doc, c.Key, c.Value) : null;
+            return new MapGamePatch.Cell(c.Key.X, c.Key.Y, ch, GameTile(doc, c.Key, c.Value));
+        }).ToList());
+        var game = GamePatchTarget();
+        var drawn = new Dictionary<(string Layer, int X, int Y), HandEntry>(doc.Current);
+        PaintFailed = false;
+        PaintStatus = "Salvando…";
+        try
+        {
+            var (inGame, gameError, stamp) = await Task.Run(() =>
+            {
+                MapEditor.WriteHand(doc.File, changes);
+                var written = StampOf(doc.File);
+                if (game is not { } gm) return (false, (string?)null, written);
+                try
+                {
+                    var any = false;
+                    foreach (var (layer, cells) in gameCells)
+                    {
+                        var edits = MapGamePatch.Plan(doc.File, gm.Content, gm.Owned, layer, cells);
+                        MapGamePatch.Write(edits);
+                        any |= edits.Count > 0;
+                    }
+                    return (any, null, written);
+                }
+                catch (Exception ex)
+                {
+                    return (false, ex.Message, written);
+                }
+            });
+            foreach (var (key, entry) in changes)
+            {
+                doc.OnDisk[key] = entry;
+                if (entry == default) doc.FileEntries.Remove(key);
+                else doc.FileEntries[key] = entry;
+            }
+            doc.Stamp = stamp;
+            doc.ChangedOnDisk = null;
+            doc.Clean = index;
+            _savedNote = gameError is not null ? $"Salvo no map.json (o jogo recebe na versão nova: {gameError})"
+                : inGame ? "Salvo no map.json e no jogo" : "Salvo no map.json";
+            PaintStatus = _savedNote + " · gerando a versão…";
+            if (!_toRender.TryGetValue(doc, out var job)) _toRender[doc] = job = new RenderJob();
+            job.Drawn = drawn;
+            job.Cells += changes.Count;
+            foreach (var layer in gameCells.Keys) job.Layers.Add(layer);
+            ScheduleRender();
+            return true;
         }
         catch (Exception ex)
         {
-            PaintStatus = "Não foi possível aplicar: " + ex.Message;
+            PaintStatus = "Não foi possível salvar: " + ex.Message;
+            PaintFailed = true;
+            return false;
+        }
+    }
+
+    /// <summary>The game's Content folder and the files the app sent there (the only ones it edits), when the map is in the game.</summary>
+    private (string Content, List<string> Owned)? GamePatchTarget() =>
+        Game is { } g && Project.SentFiles.Count > 0 ? (g.ContentRoot, Project.SentFiles.Select(f => f.Path).ToList()) : null;
+
+    private void ScheduleRender()
+    {
+        if (!_rendering) _ = RenderPaintAsync();
+    }
+
+    /// <summary>
+    /// A new version of what was saved (no Claude involved): the rules draw the terrain around the painted cells, the
+    /// version shows and goes to the game when the map is there. Saves made meanwhile render next.
+    /// </summary>
+    private async Task RenderPaintAsync()
+    {
+        _rendering = true;
+        UpdateSaving();
+        try
+        {
+            while (_toRender.Count > 0)
+            {
+                var (doc, job) = _toRender.First();
+                _toRender.Remove(doc);
+                PaintStatus = _savedNote + " · gerando a versão…";
+                var (ok, output) = await Task.Run(() => MapEditor.RenderAsync(Project.Path, doc.Source));
+                if (!ok)
+                {
+                    PaintStatus = "Salvo no map.json, mas o render falhou: " + LastLines(output, 3);
+                    PaintFailed = true;
+                    continue;
+                }
+                var version = await TakePaintedVersionAsync();
+                // the version draws these entries now (cells edited since keep their overlay)
+                foreach (var (key, entry) in job.Drawn) doc.Rendered[key] = entry;
+                NotePaintForAssistant(job.Cells, string.Join(", ", job.Layers), doc.Source, version);
+                PaintFailed = false;
+                PaintStatus = $"{_savedNote}: {version}" + (IsSentToGame ? " · no jogo" : "");
+                CommitPreview();
+            }
+        }
+        catch (Exception ex)
+        {
+            PaintStatus = "Salvo no map.json, mas a versão nova falhou: " + ex.Message;
             PaintFailed = true;
         }
         finally
         {
-            IsApplyingPaint = false;
+            _rendering = false;
+            UpdateSaving();
         }
+    }
+
+    /// <summary>
+    /// After a save rendered: show the new version, drop the previous painting-only version (it is superseded and
+    /// was never anyone's choice), and send it to the game when the map is there already or "Enviar sozinho" is on.
+    /// </summary>
+    private async Task<string> TakePaintedVersionAsync()
+    {
+        RefreshFiles();
+        if (Sprites.FirstOrDefault() is { } newest) SelectedSprite = newest;
+        var made = Sprites.FirstOrDefault();
+        var version = made?.VersionLabel ?? "nova versão";
+        await AutoSendNewestAsync(fromPaint: true);
+        if (_lastPaintVersion is { } old && made is not null && old != made.FullPath && File.Exists(old)
+            && System.IO.Path.GetFileName(old) != Project.SentVersion)
+        {
+            try
+            {
+                await Task.Run(() => AssetsCraft.Core.Projects.ConversationFiles.DeleteSprite(Project, Rel(old)));
+                RefreshFiles();
+            }
+            catch { /* an old version that stays is harmless */ }
+        }
+        _lastPaintVersion = made?.FullPath;
+        return version;
+    }
+
+    /// <summary>Tells Claude about hand painting, at most once every few minutes (each save would flood the chat).</summary>
+    private void NotePaintForAssistant(int count, string layers, string source, string version)
+    {
+        _paintNoteCells += count;
+        if (DateTime.Now - _paintNotedAt < TimeSpan.FromMinutes(3)) return;
+        _paintNotedAt = DateTime.Now;
+        var n = _paintNoteCells;
+        _paintNoteCells = 0;
+        _session.AddAppChange(
+            $"Pintura à mão: {n} células em {layers} → {version}",
+            $"O usuário pinta à mão em {source} (camadas {layers}); a versão atual é a {version}. A pintura está no " +
+            "fim dos \"ops\" de cada camada (op \"paint\") e em \"cellTiles\" (o tile exato de cada célula pintada, por cima " +
+            "das regras). Preserve esses dados nas próximas mudanças.");
+    }
+
+    // ------------------------------------------------------------------ changes from outside (Claude, a text editor)
+
+    private static (DateTime Time, long Length) StampOf(string file)
+    {
+        var info = new FileInfo(file);
+        return info.Exists ? (info.LastWriteTimeUtc, info.Length) : (default, -1);
+    }
+
+    private void WatchDisk()
+    {
+        if (_diskWatch is not null) return;
+        _diskWatch = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _diskWatch.Tick += (_, _) => CheckDisk();
+        _diskWatch.Start();
+    }
+
+    /// <summary>
+    /// Like Tiled: a map source changed outside is reloaded when it has no unsaved edits (the document is dropped and
+    /// the file rules); with unsaved edits, the bar asks (Recarregar / Ignorar).
+    /// </summary>
+    private void CheckDisk()
+    {
+        if (_saving || IsEditingLayers) return;
+        foreach (var doc in _docs.Values.ToList())
+        {
+            var now = StampOf(doc.File);
+            if (now == doc.Stamp || now == doc.ChangedOnDisk) continue;
+            if (!doc.Unsaved) DropDoc(doc);
+            else
+            {
+                doc.ChangedOnDisk = now;
+                NotifyModified();
+            }
+        }
+    }
+
+    private void DropDoc(MapDoc doc)
+    {
+        _docs.Remove(doc.File);
+        _toRender.Remove(doc);
+        if (_doc == doc) _doc = null;
+        CommitPreview();
+    }
+
+    /// <summary>The app wrote the source itself (layers): not a change from outside.</summary>
+    private void NoteOwnWrite(string file)
+    {
+        if (_docs.TryGetValue(file, out var doc)) doc.Stamp = StampOf(file);
+    }
+
+    /// <summary>"Recarregar": the file wins; the edits not saved are dropped.</summary>
+    [RelayCommand]
+    private void ReloadChangedMap()
+    {
+        foreach (var doc in _docs.Values.Where(d => d.ChangedOnDisk is not null).ToList()) DropDoc(doc);
+        PaintStatus = "Recarregado do arquivo: as edições não salvas foram descartadas.";
+        PaintFailed = false;
+        NotifyModified();
+    }
+
+    /// <summary>"Ignorar": the edits stay; Ctrl+S writes them over the file (only the cells edited here).</summary>
+    [RelayCommand]
+    private void IgnoreChangedMap()
+    {
+        foreach (var doc in _docs.Values.Where(d => d.ChangedOnDisk is not null))
+        {
+            doc.Stamp = doc.ChangedOnDisk!.Value;
+            doc.ChangedOnDisk = null;
+            try { doc.FileEntries = MapEditor.ReadHand(doc.File); }
+            catch { /* the cells already edited keep what was read before */ }
+        }
+        NotifyModified();
     }
 
     private static string LastLines(string text, int n) =>

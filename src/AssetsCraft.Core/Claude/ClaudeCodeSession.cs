@@ -138,6 +138,14 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
         if (_busy) Kill();
     }
 
+    /// <summary>Forgets the session: the next message starts a new one (empty context) instead of --resume.</summary>
+    public void StartFresh()
+    {
+        if (_busy) throw new InvalidOperationException("Aguarde o Claude terminar para começar uma sessão nova.");
+        SessionId = null;
+        Kill();
+    }
+
     public void Kill()
     {
         try
@@ -205,6 +213,12 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
         {
             yield return "--model";
             yield return _model;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_options.Effort))
+        {
+            yield return "--effort";
+            yield return _options.Effort;
         }
 
         if (!string.IsNullOrWhiteSpace(_options.SettingSources))
@@ -310,6 +324,11 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
                 if (SessionId is not null) Raise(new SessionInitEvent(SessionId, root.Str("model")));
                 break;
 
+            case "system" when root.Str("subtype") == "compact_boundary":
+                if (root.TryGetProperty("compact_metadata", out var cm))
+                    Raise(new CompactedEvent(cm.Str("trigger"), (int?)cm.Num("pre_tokens"), (int?)cm.Num("post_tokens")));
+                break;
+
             case "stream_event":
                 if (root.TryGetProperty("event", out var ev)
                     && ev.Str("type") == "content_block_delta"
@@ -322,6 +341,7 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
                 break;
 
             case "assistant":
+                if (ContextTokens(root) is { } tokens) Raise(new ContextUsageEvent(tokens));
                 foreach (var block in Blocks(root))
                 {
                     switch (block.Str("type"))
@@ -364,6 +384,15 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
                     NumTurns: (int?)root.Num("num_turns")));
                 break;
         }
+    }
+
+    /// <summary>Tokens the model read for this reply (prompt + cache): how full the session's context is.</summary>
+    private static int? ContextTokens(JsonElement root)
+    {
+        if (!root.TryGetProperty("message", out var msg) || !msg.TryGetProperty("usage", out var u) ||
+            u.ValueKind != JsonValueKind.Object) return null;
+        var total = (u.Num("input_tokens") ?? 0) + (u.Num("cache_read_input_tokens") ?? 0) + (u.Num("cache_creation_input_tokens") ?? 0);
+        return total > 0 ? (int)total : null;
     }
 
     private static IEnumerable<JsonElement> Blocks(JsonElement root)

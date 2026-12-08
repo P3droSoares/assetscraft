@@ -6,9 +6,6 @@ using AssetsCraft.Core.Maps;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-/// <summary>One tool of the map section (the canvas does what the tool says).</summary>
-public enum MapTool { Select, Brush, Rect, Fill, Eraser, Picker, Collision, CollisionFree, CollisionSlope, CollisionBox, Relief }
-
 /// <summary>What is drawn over the map: the plain map, the game's collision or the relief levels.</summary>
 public enum MapViewMode { Normal, Collision, Relief }
 
@@ -20,7 +17,7 @@ public sealed partial class ReliefLevelItem(char ch, int index, Color color, int
     public Color Color { get; } = color;
     public IBrush Brush { get; } = new SolidColorBrush(color);
     public int Count { get; } = count;
-    public string Label => Char == ' ' ? "sem" : Char.ToString();
+    public string Label => Char == ' ' ? "Sem relevo" : $"Nível {Index} · {Char}";
     public string Tip => (Char == ' ' ? "Sem relevo" : $"Nível {Index} ('{Char}')") + $" · {Count} células";
     [ObservableProperty] private bool _isSelected;
 }
@@ -38,9 +35,8 @@ public interface IReliefView
 }
 
 /// <summary>
-/// The tools and views of the map section, in place (no separate editor tab): Selecionar, the terrain/tile brushes
-/// (Pincel, Retângulo, Balde, Borracha, Conta-gotas), the collision brush and box, and the relief brush; and the
-/// view mode Normal / Colisão / Relevo. Each tool drives the existing paint and collision machinery.
+/// The views of the map section (Normal / Colisão / Relevo) and the relief levels. The tools themselves (Tiled's) are
+/// in ProjectViewModel.TileTools and paint whatever the view is about: tiles and terrain, walls or levels.
 /// </summary>
 public sealed partial class ProjectViewModel : IReliefView
 {
@@ -51,44 +47,40 @@ public sealed partial class ProjectViewModel : IReliefView
         Color.Parse("#F97316"), Color.Parse("#E11D48"), Color.Parse("#7C4A2D"), Color.Parse("#F5F5F5"),
     ];
 
-    private string? _terrainLayer;     // the paint layer to go back to after the relief brush
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSelectTool), nameof(IsBrushTool), nameof(IsRectMapTool), nameof(IsFillMapTool),
-        nameof(IsEraserMapTool), nameof(IsPickerMapTool), nameof(IsCollisionBrushTool), nameof(IsCollisionFreeTool), nameof(IsCollisionSlopeTool), nameof(IsCollisionBoxTool),
-        nameof(IsReliefTool), nameof(IsCollisionCellTool), nameof(ShowsPaintOptions), nameof(ShowsCollisionOptions), nameof(MapToolHint))]
-    private MapTool _mapTool = MapTool.Select;
+    private bool _syncingTools;
 
-    public bool IsSelectTool => MapTool == MapTool.Select;
-    public bool IsBrushTool => MapTool == MapTool.Brush;
-    public bool IsRectMapTool => MapTool == MapTool.Rect;
-    public bool IsFillMapTool => MapTool == MapTool.Fill;
-    public bool IsEraserMapTool => MapTool == MapTool.Eraser;
-    public bool IsPickerMapTool => MapTool == MapTool.Picker;
-    public bool IsCollisionBrushTool => MapTool == MapTool.Collision;
-    public bool IsCollisionFreeTool => MapTool == MapTool.CollisionFree;
-    public bool IsCollisionSlopeTool => MapTool == MapTool.CollisionSlope;
-    public bool IsCollisionBoxTool => MapTool == MapTool.CollisionBox;
-    public bool IsCollisionCellTool => MapTool is MapTool.Collision or MapTool.CollisionFree or MapTool.CollisionSlope;
-    public bool IsReliefTool => MapTool == MapTool.Relief;
-    public bool ShowsPaintOptions => MapTool is MapTool.Brush or MapTool.Rect or MapTool.Fill or MapTool.Eraser or MapTool.Picker;
-    public bool ShowsCollisionOptions => MapTool is MapTool.Collision or MapTool.CollisionFree or MapTool.CollisionSlope or MapTool.CollisionBox;
+    /// <summary>The palette and layers panel beside the map (hide it for a wider map).</summary>
+    [ObservableProperty] private bool _showMapPalette = true;
+
+    /// <summary>What painting does in this view: the target of the tools.</summary>
+    private string InkText => MapViewMode switch
+    {
+        MapViewMode.Collision => SelectedCollisionInk?.Label.ToLowerInvariant() ?? "parede",
+        MapViewMode.Relief => SelectedBrush is { } b ? (b.Char == ' ' ? "sem relevo" : $"relevo '{b.Char}'") : "o nível",
+        _ => MapTool == MapTool.Terrain || TerrainFillMode
+            ? SelectedBrush is { } t ? $"o material {t.Label} em {PaintLayer}" : "o material"
+            : Stamp is { } s ? (s.IsSingle ? "o carimbo" : $"o carimbo {s.Width}×{s.Height}") + $" em {PaintLayer}" : "o carimbo",
+    };
 
     public string MapToolHint => MapTool switch
     {
-        MapTool.Select when IsCollisionView => "Selecionar: marque uma área e bloqueie, libere ou peça ao assistente · Shift tira",
-        MapTool.Select => "Selecionar: clique ou arraste para marcar uma área e citar no pedido · Shift tira · botão direito edita o tile",
-        MapTool.Brush => "Pincel: pinta o terreno (ou o tile exato) na camada escolhida · botão direito pega o que está na célula",
-        MapTool.Rect => "Retângulo: arraste para preencher uma área",
-        MapTool.Fill => "Balde: preenche a região ligada de mesmo terreno",
-        MapTool.Eraser => "Borracha: esvazia a célula na camada escolhida",
-        MapTool.Picker => "Conta-gotas: clique numa célula para pegar o terreno ou o tile dela",
-        MapTool.Collision or MapTool.CollisionFree or MapTool.CollisionSlope or MapTool.CollisionBox => CollisionHint,
-        _ => "Relevo: pinte o nível do terreno; as encostas e paredões saem das regras do mapa ao Aplicar · botão direito pega o nível",
+        MapTool.Stamp => $"Carimbo: pinta {InkText} · Shift+clique linha · Ctrl+Shift elipse" +
+                         (IsCollisionView ? " · botão direito pega a forma" : " · arraste com o botão direito para capturar (Shift recorta)"),
+        MapTool.Terrain => $"Terreno: pinta {InkText} · Shift linha · Alt espelha · botão direito pega",
+        MapTool.Bucket => $"Balde: preenche a região ligada com {InkText} (arraste para somar tipos) · Shift preenche a seleção ou a camada",
+        MapTool.Shape => $"Forma: arraste um {(ShapeCircle ? "círculo" : "retângulo")} de {InkText} · Shift quadrado · Alt do centro",
+        MapTool.Eraser => (IsCollisionView ? "Borracha: libera a passagem" : $"Borracha: esvazia a célula em {PaintLayer} · Shift todas as camadas") +
+                          " · botão direito arrasta uma área",
+        MapTool.RectSelect => "Seleção retangular: arraste · Shift soma · Ctrl tira · Ctrl+Shift cruza · clique limpa",
+        MapTool.MagicWand => "Varinha mágica: a região ligada igual à célula · Shift soma · Ctrl tira · Ctrl+Shift cruza",
+        MapTool.SameTile => "Mesmo tile: todas as células iguais da camada · Shift soma · Ctrl tira · Ctrl+Shift cruza",
+        _ => "Caixa: arraste uma caixa em pixels (casas, cercas, pedras do PNG) · clique seleciona · Delete ou botão direito apaga",
     };
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNormalView), nameof(IsCollisionView), nameof(IsReliefView), nameof(ShowRelief))]
+    [NotifyPropertyChangedFor(nameof(IsNormalView), nameof(IsCollisionView), nameof(IsReliefView), nameof(ShowRelief), nameof(MapToolHint),
+        nameof(ShowStampActions), nameof(HighlightLayer))]
     private MapViewMode _mapViewMode = MapViewMode.Normal;
 
     public bool IsNormalView => MapViewMode == MapViewMode.Normal;
@@ -109,100 +101,52 @@ public sealed partial class ProjectViewModel : IReliefView
     private static bool IsReliefName(string name) =>
         name.ToLowerInvariant() is "relevo" or "relief" or "altura" or "alturas" or "height" or "heights" or "elevacao" or "elevação" or "niveis" or "níveis";
 
-    partial void OnMapToolChanged(MapTool value)
+    partial void OnMapViewModeChanged(MapViewMode value)
     {
-        switch (value)
+        ShowCollision = value == MapViewMode.Collision;
+        if (value == MapViewMode.Relief) RefreshReliefLevels();
+        CancelToolAction();
+        SyncToolState();
+        ForgetRegion();
+        RefreshBrush();
+        BumpRelief();
+    }
+
+    /// <summary>The view decides what the tools paint: the collision, the relief layer or the layer chosen.</summary>
+    private void SyncToolState()
+    {
+        if (_syncingTools) return;
+        _syncingTools = true;
+        try
         {
-            case MapTool.Select:
-                IsCollisionMode = false;
-                IsPainting = false;
-                LeaveRelief();
-                break;
-            case MapTool.Brush or MapTool.Rect or MapTool.Fill or MapTool.Eraser or MapTool.Picker:
-                IsCollisionMode = false;
-                LeaveRelief();
-                IsPainting = true;
-                PaintTool = value switch
-                {
-                    MapTool.Rect => PaintTool.Rect, MapTool.Fill => PaintTool.Fill, MapTool.Eraser => PaintTool.Eraser,
-                    MapTool.Picker => PaintTool.Picker, _ => PaintTool.Pencil,
-                };
-                break;
-            case MapTool.Collision or MapTool.CollisionFree or MapTool.CollisionSlope or MapTool.CollisionBox:
-                IsPainting = false;
-                LeaveRelief();
-                IsCollisionMode = true;
-                CollisionTool = value switch
-                {
-                    MapTool.CollisionBox => CollisionTool.Box, MapTool.CollisionFree => CollisionTool.Free,
-                    MapTool.CollisionSlope => CollisionTool.Slope, _ => CollisionTool.Block,
-                };
-                MapViewMode = MapViewMode.Collision;
-                break;
-            case MapTool.Relief:
-                if (ReliefLayerName is not { } relief) { MapTool = MapTool.Select; return; }
-                IsCollisionMode = false;
-                IsPainting = true;
+            if (MapTool == MapTool.CollisionBox && MapViewMode != MapViewMode.Collision) MapTool = MapTool.Stamp;
+            IsCollisionMode = MapViewMode == MapViewMode.Collision;
+            if (MapViewMode == MapViewMode.Relief && ReliefLayerName is { } relief)
+            {
                 if (PaintLayer != relief) _terrainLayer = PaintLayer;
                 PaintLayer = relief;
                 PaintExactTile = false;
-                PaintTool = PaintTool.Pencil;
                 RefreshReliefLevels();
-                MapViewMode = MapViewMode.Relief;
-                break;
+            }
+            else LeaveRelief();
         }
+        finally { _syncingTools = false; }
         OnPropertyChanged(nameof(MapHoverText));
+        OnPropertyChanged(nameof(MapToolHint));
+        OnPropertyChanged(nameof(HighlightLayer));
+        CollisionChanged?.Invoke();
+        PaintChanged?.Invoke();
     }
 
-    /// <summary>Back from the relief brush: the terrain brushes paint the layer they painted before.</summary>
+    private string? _terrainLayer;     // the paint layer to go back to after the relief view
+
+    /// <summary>Back from the relief view: the terrain brushes paint the layer they painted before.</summary>
     private void LeaveRelief()
     {
         if (ReliefLayerName is { } relief && PaintLayer == relief)
             PaintLayer = _terrainLayer is { } t && t != relief && Map?.Layers.Any(l => l.Name == t) == true ? t
                 : Map?.Layers.FirstOrDefault(l => l.Name is "chao" or "chão" or "ground")?.Name
                   ?? Map?.Layers.FirstOrDefault(l => !l.Raw && l.Name != relief)?.Name;
-    }
-
-    partial void OnMapViewModeChanged(MapViewMode value)
-    {
-        ShowCollision = value == MapViewMode.Collision;
-        if (value == MapViewMode.Relief) RefreshReliefLevels();
-        // the collision brush needs to see the collision; the relief brush the relief
-        if (value != MapViewMode.Collision && MapTool is MapTool.Collision or MapTool.CollisionFree or MapTool.CollisionSlope or MapTool.CollisionBox) MapTool = MapTool.Select;
-        // each view shows only its own tools: terrain brushes live in Normal
-        if (value != MapViewMode.Normal && ShowsPaintOptions) MapTool = MapTool.Select;
-        OnPropertyChanged(nameof(MapToolHint));
-        if (value != MapViewMode.Relief && MapTool == MapTool.Relief) MapTool = MapTool.Select;
-        BumpRelief();
-    }
-
-    partial void OnPaintToolChanged(PaintTool value)
-    {
-        // B/R/F/E/I keys on the canvas pick the paint tool: the toolbar follows (the relief brush keeps its layer)
-        if (!IsPainting || MapTool == MapTool.Relief) return;
-        MapTool = value switch
-        {
-            PaintTool.Rect => MapTool.Rect, PaintTool.Fill => MapTool.Fill, PaintTool.Eraser => MapTool.Eraser,
-            PaintTool.Picker => MapTool.Picker, _ => MapTool.Brush,
-        };
-    }
-
-    partial void OnCollisionToolChanged(CollisionTool value)
-    {
-        if (!IsCollisionMode) return;
-        MapTool = value switch
-        {
-            CollisionTool.Box => MapTool.CollisionBox, CollisionTool.Free => MapTool.CollisionFree,
-            CollisionTool.Slope => MapTool.CollisionSlope, _ => MapTool.Collision,
-        };
-    }
-
-    [RelayCommand]
-    private void SetMapTool(string? tool)
-    {
-        if (!Enum.TryParse<MapTool>(tool, out var t)) return;
-        if (t == MapTool.Relief && !HasReliefLayer) return;
-        MapTool = t;
     }
 
     [RelayCommand]
@@ -217,16 +161,18 @@ public sealed partial class ProjectViewModel : IReliefView
     private void PickReliefLevel(ReliefLevelItem? level)
     {
         if (level is null) return;
-        if (MapTool != MapTool.Relief) MapTool = MapTool.Relief;
+        if (MapViewMode != MapViewMode.Relief) MapViewMode = MapViewMode.Relief;
+        if (MapTool != MapTool.Terrain && !(TerrainFillMode && UsesStampActions)) MapTool = MapTool.Terrain;
         SelectedBrush = PaintBrushes.FirstOrDefault(b => b.Char == level.Char) ?? SelectedBrush;
         foreach (var l in ReliefLevels) l.IsSelected = l.Char == SelectedBrush?.Char;
+        OnPropertyChanged(nameof(MapToolHint));
     }
 
-    /// <summary>Undo of whatever the current tool edits.</summary>
+    /// <summary>Undo of whatever the current view edits.</summary>
     [RelayCommand]
     private void UndoMapTool()
     {
-        if (IsCollisionMode) CollisionUndo();
+        if (IsCollisionView) CollisionUndo();
         else PaintUndo();
     }
 
@@ -250,7 +196,7 @@ public sealed partial class ProjectViewModel : IReliefView
             ReliefLevels.Add(new ReliefLevelItem(levels[i], i + 1, RampColor(i, levels.Count), counts[levels[i]]));
         ReliefLevels.Add(new ReliefLevelItem(' ', 0, Colors.Transparent, counts.GetValueOrDefault(' ')));
         var current = SelectedBrush?.Char;
-        foreach (var l in ReliefLevels) l.IsSelected = MapTool == MapTool.Relief && l.Char == current;
+        foreach (var l in ReliefLevels) l.IsSelected = l.Char == current;
     }
 
     private static Color RampColor(int i, int n)
@@ -264,7 +210,7 @@ public sealed partial class ProjectViewModel : IReliefView
     }
 
     private char ReliefCharAt(MapDocument m, MapLayer layer, int x, int y) =>
-        _pending.TryGetValue((layer.Name, x, y), out var p) && p.Char is { } pc ? pc : m.CharAt(layer, x, y);
+        PendingAt((layer.Name, x, y)) is { Char: { } pc } ? pc : m.CharAt(layer, x, y);
 
     public Color[]? ReliefColors()
     {
@@ -298,8 +244,8 @@ public sealed partial class ProjectViewModel : IReliefView
         OnPropertyChanged(nameof(ReliefTip));
         OnPropertyChanged(nameof(ShowRelief));
         if (!HasReliefLayer && MapViewMode == MapViewMode.Relief) MapViewMode = MapViewMode.Normal;
-        else if (MapViewMode == MapViewMode.Relief || MapTool == MapTool.Relief) RefreshReliefLevels();
-        if (MapTool == MapTool.Relief && ReliefLayerName is { } relief) PaintLayer = relief;
+        else if (MapViewMode == MapViewMode.Relief) RefreshReliefLevels();
+        if (MapViewMode == MapViewMode.Relief && ReliefLayerName is { } relief) PaintLayer = relief;
         BumpRelief();
     }
 }

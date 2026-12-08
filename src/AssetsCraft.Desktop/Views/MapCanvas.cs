@@ -70,11 +70,19 @@ internal static class CanvasPaint
     public static readonly IPen RemovePen = new Pen(new SolidColorBrush(Color.FromRgb(0xff, 0x5c, 0x5c)), 1.5, new DashStyle([3, 2], 0));
     public static readonly IPen HoverPen = new Pen(new SolidColorBrush(Color.FromArgb(0xc0, 0xff, 0xff, 0xff)), 1);
     public static readonly IBrush Dim = new SolidColorBrush(Color.FromArgb(0x90, 0x10, 0x10, 0x12));
-    public static readonly IPen PaintPen = new Pen(new SolidColorBrush(Color.FromArgb(0xd0, 0x5c, 0xd8, 0xff)), 1, new DashStyle([2, 2], 0));
+    // the tool under the cursor (Tiled's look): blue highlight on the map, red off it; the selection in blue at half
+    public static readonly IBrush BrushFill = new SolidColorBrush(Color.FromArgb(64, 0x00, 0x71, 0xe3));
+    public static readonly IPen BrushPen = new Pen(new SolidColorBrush(Color.FromRgb(0x00, 0x71, 0xe3)), 1);
+    public static readonly IBrush OffMapFill = new SolidColorBrush(Color.FromArgb(64, 0xff, 0x00, 0x00));
+    public static readonly IPen OffMapPen = new Pen(new SolidColorBrush(Color.FromRgb(0xff, 0x00, 0x00)), 1);
+    public static readonly IBrush SelectedFill = new SolidColorBrush(Color.FromArgb(128, 0x00, 0x71, 0xe3));
+    public static readonly IPen SelectedPen = new Pen(new SolidColorBrush(Color.FromArgb(0xe0, 0x00, 0x71, 0xe3)), 1);
+    /// <summary>Destaque da camada atual: what is under the current layer darkens.</summary>
+    public static readonly IBrush HighlightDim = new SolidColorBrush(Color.FromArgb(153, 0, 0, 0));
     public static readonly IBrush PaintShapeFill = new SolidColorBrush(Color.FromArgb(0x40, 0x5c, 0xd8, 0xff));
     public static readonly IPen ErasePen = new Pen(new SolidColorBrush(Color.FromArgb(0xd0, 0xff, 0x5c, 0x5c)), 1.5);
     // collision: ground walls, cells blocked by hand, cells freed by hand, boxes in pixels
-    // keyboard badge: who gets WASD (this map / a text box / nobody)
+    // keyboard badge: who gets the map keys (this map / a text box / nobody)
     public static readonly IPen KeysFramePen = new Pen(new SolidColorBrush(Color.FromArgb(0xd0, 0x00, 0x71, 0xe3)), 2);
     public static readonly IBrush KeysTypingBack = new SolidColorBrush(Color.FromArgb(0xee, 0xff, 0xa8, 0x2e));
     public static readonly IBrush KeysTypingFore = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16));
@@ -138,13 +146,17 @@ internal static class CanvasPaint
 }
 
 /// <summary>
-/// The whole map in real size: layers composited from their own PNGs (so each can be hidden), pan (drag), zoom (wheel,
-/// around the cursor), tile grid, highlight of every cell using a tile, and selection (left click/drag = add a tile/area,
-/// Shift+left click/drag = take out; Space+left drag, middle button or WASD = move the camera) that the user can quote in the next request.
+/// The whole map in real size, with Tiled's canvas: layers composited from their own PNGs (so each can be hidden), the
+/// wheel scrolls (Shift sideways) and Ctrl+wheel zooms at the cursor through Tiled's zoom levels (a preference swaps
+/// them), middle button or Space+drag pans, the arrows scroll smoothly, Tiled's grid (Ctrl+G) and the current layer
+/// highlight (H). The tools (ProjectViewModel.TileTools) get the pointer and the keys; the canvas draws what they show:
+/// the brush under the cursor (tiles at 75%, blue highlight, red off the map) and the selection.
 /// </summary>
 public sealed class MapCanvas : Control
 {
-    public static readonly double[] ZoomSteps = [0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16];
+    /// <summary>Tiled's zoom levels (screen pixels per map pixel).</summary>
+    public static IReadOnlyList<double> ZoomLevels => ProjectViewModel.MapZoomLevels;
+    private const double MinZoom = 1.0 / 64, MaxZoom = 256;
 
     public static readonly StyledProperty<MapDocument?> DocumentProperty =
         AvaloniaProperty.Register<MapCanvas, MapDocument?>(nameof(Document));
@@ -157,17 +169,14 @@ public sealed class MapCanvas : Control
         AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowGrid));
     public static readonly StyledProperty<string?> BackdropProperty =
         AvaloniaProperty.Register<MapCanvas, string?>(nameof(Backdrop));
-    /// <summary>Selected tiles/areas, in the order picked (null = nothing selected).</summary>
+    /// <summary>Selected cells (the selection tools set it), drawn over the map.</summary>
     public static readonly StyledProperty<IReadOnlyList<MapArea>?> SelectionProperty =
         AvaloniaProperty.Register<MapCanvas, IReadOnlyList<MapArea>?>(nameof(Selection), defaultBindingMode: BindingMode.TwoWay);
     public static readonly StyledProperty<MapArea?> HoverProperty =
         AvaloniaProperty.Register<MapCanvas, MapArea?>(nameof(Hover), defaultBindingMode: BindingMode.TwoWay);
-    /// <summary>Paint mode (Pintar): when it is painting, the left button paints and the right one picks.</summary>
+    /// <summary>The map tools: they get the pointer and the keys, the canvas draws their brush.</summary>
     public static readonly StyledProperty<IMapPainter?> PainterProperty =
         AvaloniaProperty.Register<MapCanvas, IMapPainter?>(nameof(Painter));
-    /// <summary>Repeats IsPainting of the painter, only so the canvas redraws when it changes.</summary>
-    public static readonly StyledProperty<bool> PaintingProperty =
-        AvaloniaProperty.Register<MapCanvas, bool>(nameof(Painting));
     /// <summary>Collision of the map: drawn when ShowCollision is on, edited in collision mode.</summary>
     public static readonly StyledProperty<ICollisionEditor?> CollisionProperty =
         AvaloniaProperty.Register<MapCanvas, ICollisionEditor?>(nameof(Collision));
@@ -182,7 +191,7 @@ public sealed class MapCanvas : Control
     public static readonly StyledProperty<bool> ShowReliefProperty =
         AvaloniaProperty.Register<MapCanvas, bool>(nameof(ShowRelief));
 
-    /// <summary>Right click on a cell outside paint mode (the view opens the tile menu there).</summary>
+    /// <summary>Right click on a cell the tool in hand does nothing with (the view opens the tile menu there).</summary>
     public event Action<MapCanvas, int, int, Point>? CellMenuRequested;
 
     public MapDocument? Document { get => GetValue(DocumentProperty); set => SetValue(DocumentProperty, value); }
@@ -193,7 +202,6 @@ public sealed class MapCanvas : Control
     public IReadOnlyList<MapArea>? Selection { get => GetValue(SelectionProperty); set => SetValue(SelectionProperty, value); }
     public MapArea? Hover { get => GetValue(HoverProperty); set => SetValue(HoverProperty, value); }
     public IMapPainter? Painter { get => GetValue(PainterProperty); set => SetValue(PainterProperty, value); }
-    public bool Painting { get => GetValue(PaintingProperty); set => SetValue(PaintingProperty, value); }
     public ICollisionEditor? Collision { get => GetValue(CollisionProperty); set => SetValue(CollisionProperty, value); }
     public bool ShowCollision { get => GetValue(ShowCollisionProperty); set => SetValue(ShowCollisionProperty, value); }
     public bool CollisionMode { get => GetValue(CollisionModeProperty); set => SetValue(CollisionModeProperty, value); }
@@ -202,42 +210,41 @@ public sealed class MapCanvas : Control
 
     private WriteableBitmap? _reliefBitmap;   // one pixel per cell, rebuilt when the relief changes
     private int _reliefBuilt = -1;
-    // only the canvas that binds CollisionMode edits (the painter tab); the project's map view just shows it
     private bool IsCollisionEdit => CollisionMode && Collision is not null;
-    private bool IsPaintMode => !IsCollisionEdit && Painter?.IsPainting == true;
-    private bool _colliding;            // left/right button down in collision mode
 
     /// <summary>Scale actually used in the last render ("Ajustar" resolves to it).</summary>
     public double EffectiveZoom { get; private set; } = 1;
 
     private readonly BitmapCache _bitmaps = new();
+    private readonly BitmapCache _tileset = new();
     private Point _offset;              // screen position of the map's top-left corner
     private bool _placed;               // offset chosen for the current document size
-    private (int W, int H) _placedSize;
+    private string? _placedMap;         // "capitulo1" for out/capitulo1-v89.png: versions share the camera
+
+    private static string MapKey(string imagePath) =>
+        System.Text.RegularExpressions.Regex.Replace(System.IO.Path.GetFileNameWithoutExtension(imagePath), @"-v\d+$", "");
+
+    // camera drag (middle button, Space+left)
     private Point? _press;
     private Point _pressOffset;
     private bool _panning;
-    private bool _spaceDown;            // Space held over the map: hand cursor, left drag pans
-    private bool _selecting;
-    private (int X, int Y) _selectFrom;
-    private IReadOnlyList<MapArea> _selectBase = [];   // what was selected before this drag (Shift adds to it)
-    private bool _removing;             // Shift+left: the dragged area is taken out of the selection
-    private MapArea? _removeArea;
-    private bool _wheelZoom;            // zoom changed by the wheel: already anchored at the cursor
-    private bool _painting;             // left button down in paint mode
-    private readonly BitmapCache _tileset = new();
+    private bool _spaceDown;            // Space held over the map: open hand, left drag pans
+    private bool _wheelZoom;            // zoom changed here: already anchored where it should be
+    // the buttons the tool took (it gets their release)
+    private bool _toolLeft, _toolRight;
+    private Point? _pointerAt;          // last pointer position over the canvas
+    private KeyModifiers _mods;
 
     static MapCanvas()
     {
         AffectsRender<MapCanvas>(DocumentProperty, HiddenLayersProperty, ZoomProperty, ShowGridProperty, BackdropProperty,
-            SelectionProperty, HoverProperty, PaintingProperty, ShowCollisionProperty, CollisionModeProperty, ShowReliefProperty);
+            SelectionProperty, HoverProperty, ShowCollisionProperty, CollisionModeProperty, ShowReliefProperty);
         FocusableProperty.OverrideDefaultValue<MapCanvas>(true);
     }
 
     public MapCanvas()
     {
         ClipToBounds = true;
-        Cursor = new Cursor(StandardCursorType.Hand);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -247,10 +254,16 @@ public sealed class MapCanvas : Control
         {
             var doc = Document;
             _bitmaps.Retain(doc?.Layers.Select(l => l.ImagePath) ?? []);
-            // a new version of the same size keeps the view where the user left it
-            if (doc is null || (doc.PixelWidth, doc.PixelHeight) != _placedSize) _placed = false;
+            // any new version of the same map (even a bigger one, or after a reload that briefly had no map)
+            // keeps the camera where the user left it; only a different map recenters
+            if (doc is not null)
+            {
+                var key = MapKey(doc.ImagePath);
+                if (key != _placedMap) _placed = false;
+                _placedMap = key;
+            }
         }
-        else if (change.Property == PaintingProperty || change.Property == CollisionModeProperty) UpdateCursor();
+        else if (change.Property == CollisionModeProperty) UpdateCursor();
         else if (change.Property == CollisionProperty)
         {
             if (change.OldValue is ICollisionEditor old) old.CollisionChanged -= OnPaintChanged;
@@ -265,10 +278,11 @@ public sealed class MapCanvas : Control
         }
         else if (change.Property == ZoomProperty && !_wheelZoom && change.OldValue is double oldZoom)
         {
-            // zoom from the combo box: keep the center of the view still
+            // zoom from the combo box or the keys: keep the center of the view still
             var newZoom = Zoom > 0 ? Zoom : FitZoom();
             var old = oldZoom > 0 ? oldZoom : EffectiveZoom;
             if (_placed && old > 0) ZoomAround(new Point(Bounds.Width / 2, Bounds.Height / 2), old, newZoom);
+            EffectiveZoom = newZoom;        // before the next render: keys and the pointer use it at once
             if (Zoom <= 0) _placed = false; // "Ajustar" recenters
         }
     }
@@ -310,12 +324,12 @@ public sealed class MapCanvas : Control
         _compositeKey = null;
     }
 
+    /// <summary>Tiled's "fit": 95% of the view, any scale.</summary>
     private double FitZoom()
     {
         if (Document is not { PixelWidth: > 0, PixelHeight: > 0 } d || Bounds.Width <= 0) return 1;
-        var z = Math.Min((Bounds.Width - 16) / d.PixelWidth, (Bounds.Height - 16) / d.PixelHeight);
-        // integers when growing (crisp pixels), any fraction when the map is bigger than the view
-        return z >= 1 ? Math.Floor(Math.Min(z, 16)) : Math.Max(0.02, z);
+        var z = 0.95 * Math.Min(Bounds.Width / d.PixelWidth, Bounds.Height / d.PixelHeight);
+        return Math.Clamp(z, MinZoom, MaxZoom);
     }
 
     private void ZoomAround(Point anchor, double from, double to)
@@ -338,22 +352,9 @@ public sealed class MapCanvas : Control
         {
             _offset = new Point(Math.Round((bounds.Width - doc.PixelWidth * zoom) / 2), Math.Round((bounds.Height - doc.PixelHeight * zoom) / 2));
             _placed = true;
-            _placedSize = (doc.PixelWidth, doc.PixelHeight);
         }
         var dest = new Rect(_offset.X, _offset.Y, doc.PixelWidth * zoom, doc.PixelHeight * zoom);
-        var hidden = HiddenLayers;
-        if (Composite(doc, zoom) is { } comp)
-            // zoomed out: the visible layers already scaled down into one bitmap, drawn 1:1 (cheap to pan)
-            using (CanvasPaint.Pixelated(context))
-                context.DrawImage(comp, new Rect(0, 0, comp.PixelSize.Width, comp.PixelSize.Height),
-                    new Rect(_offset.X, _offset.Y, comp.PixelSize.Width, comp.PixelSize.Height));
-        else
-            using (CanvasPaint.Pixelated(context))
-                foreach (var layer in doc.Layers)
-                {
-                    if (hidden?.Contains(layer.Name) == true || _bitmaps.Get(layer.ImagePath) is not { } bmp) continue;
-                    context.DrawImage(bmp, new Rect(0, 0, bmp.PixelSize.Width, bmp.PixelSize.Height), dest);
-                }
+        DrawLayers(context, doc, zoom, dest);
 
         double tw = doc.TileWidth * zoom, th = doc.TileHeight * zoom;
         // only the cells on screen
@@ -362,95 +363,121 @@ public sealed class MapCanvas : Control
         var x1 = Math.Min(doc.Width - 1, (int)Math.Ceiling((bounds.Width - _offset.X) / tw));
         var y1 = Math.Min(doc.Height - 1, (int)Math.Ceiling((bounds.Height - _offset.Y) / th));
 
-        if (ShowGrid && tw >= 5)
-        {
-            for (var x = x0; x <= x1 + 1; x++)
-            {
-                var sx = Math.Round(_offset.X + x * tw) + 0.5;
-                context.DrawLine(CanvasPaint.GridPen, new Point(sx, Math.Max(dest.Top, 0)), new Point(sx, Math.Min(dest.Bottom, bounds.Height)));
-            }
-            for (var y = y0; y <= y1 + 1; y++)
-            {
-                var sy = Math.Round(_offset.Y + y * th) + 0.5;
-                context.DrawLine(CanvasPaint.GridPen, new Point(Math.Max(dest.Left, 0), sy), new Point(Math.Min(dest.Right, bounds.Width), sy));
-            }
-        }
-
         if (ShowRelief && Relief is { } relief) DrawRelief(context, doc, relief, dest, tw, th, x0, y0, x1, y1);
         if (Painter is { PaintPreview.Count: > 0 } painter) DrawPaintPreview(context, doc, painter, tw, th, bounds);
         if (Collision is { } col && (ShowCollision || IsCollisionEdit) && col.Collision is { } cmap)
             DrawCollision(context, doc, col, cmap, zoom, tw, th, x0, y0, x1, y1, bounds);
-        if (IsCollisionEdit)
-        {
-            if (Hover is { } ch && Collision is { DraftBox: null } ce && !(ce is ProjectViewModel { IsBoxTool: true }))
-            {
-                var size = Math.Max(1, ce.BrushSize);
-                var r0 = -(size - 1) / 2;
-                context.DrawRectangle(null, CanvasPaint.HoverPen, AreaRect(new MapArea(ch.X + r0, ch.Y + r0, size, size), tw, th).Deflate(0.5));
-            }
-        }
-        else if (IsPaintMode && Painter is { } p)
-        {
-            if (p.PaintShape is { } shape)
-            {
-                var r = AreaRect(shape, tw, th);
-                context.FillRectangle(CanvasPaint.PaintShapeFill, r);
-                context.DrawRectangle(null, CanvasPaint.PaintPen, r.Deflate(0.5));
-            }
-            else if (Hover is { } ph)
-            {
-                // the brush footprint under the cursor
-                var size = Math.Max(1, p.BrushSize);
-                var r0 = -(size - 1) / 2;
-                context.DrawRectangle(null, CanvasPaint.HoverPen, AreaRect(new MapArea(ph.X + r0, ph.Y + r0, size, size), tw, th).Deflate(0.5));
-            }
-        }
-        else if (Hover is { } h && !_selecting)
-            context.DrawRectangle(null, CanvasPaint.HoverPen, AreaRect(h, tw, th).Deflate(0.5));
         if (Selection is { Count: > 0 } sel) DrawSelection(context, doc, sel, tw, th, x0, y0, x1, y1);
-        if (_removeArea is { } rm)
-            context.DrawRectangle(null, CanvasPaint.RemovePen, AreaRect(rm, tw, th).Deflate(0.5));
+        if (Painter?.Brush is { Cells.Count: > 0 } brush) DrawBrush(context, doc, brush, tw, th, bounds);
+        if (ShowGrid) DrawGrid(context, doc, tw, th, x0, y0, x1, y1, bounds);
         DrawKeyboardBadge(context, bounds);
     }
 
     /// <summary>
-    /// Who gets WASD right now: this map (frame only), a text box (amber "digitando"),
-    /// or nobody yet (grey hint). Drawn over the view's bottom-left corner.
+    /// The visible layers; with the current layer highlighted (H), the ones above it at 40% and a dark veil under it.
     /// </summary>
-    private void DrawKeyboardBadge(DrawingContext context, Rect bounds)
+    private void DrawLayers(DrawingContext context, MapDocument doc, double zoom, Rect dest)
     {
-        if (bounds.Width < 160 || bounds.Height < 60) return;
-        string text;
-        IBrush back, fore;
-        if (WasdActive)
+        var hidden = HiddenLayers;
+        var highlight = -1;
+        if (Painter?.HighlightLayer is { } hl)
+            for (var i = 0; i < doc.Layers.Count; i++)
+                if (doc.Layers[i].Name == hl) highlight = i;
+        if (highlight < 0 && Composite(doc, zoom) is { } comp)
         {
-            // the frame alone says the map has the keys
-            context.DrawRectangle(null, CanvasPaint.KeysFramePen, bounds.Deflate(1));
+            // zoomed out: the visible layers already scaled down into one bitmap, drawn 1:1 (cheap to pan)
+            using (CanvasPaint.Pixelated(context))
+                context.DrawImage(comp, new Rect(0, 0, comp.PixelSize.Width, comp.PixelSize.Height),
+                    new Rect(_offset.X, _offset.Y, comp.PixelSize.Width, comp.PixelSize.Height));
             return;
         }
-        if (TextBoxHasFocus)
-        {
-            text = IsPointerOver ? "Teclas vão para o campo de texto · clique no mapa para WASD" : "Digitando no campo de texto · WASD não move o mapa";
-            back = CanvasPaint.KeysTypingBack;
-            fore = CanvasPaint.KeysTypingFore;
-        }
-        else
-        {
-            text = "Passe o mouse ou clique no mapa para usar WASD";
-            back = CanvasPaint.KeysOffBack;
-            fore = CanvasPaint.KeysOffFore;
-        }
-        var ft = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            CanvasPaint.BadgeFace, 11.5, fore);
-        var r = new Rect(10, bounds.Height - ft.Height - 18, ft.Width + 20, ft.Height + 8);
-        context.DrawRectangle(back, null, r, 6, 6);
-        context.DrawText(ft, new Point(r.X + 10, r.Y + 4));
+        using (CanvasPaint.Pixelated(context))
+            for (var i = 0; i < doc.Layers.Count; i++)
+            {
+                var layer = doc.Layers[i];
+                if (i == highlight) context.FillRectangle(CanvasPaint.HighlightDim, dest);
+                if (hidden?.Contains(layer.Name) == true || _bitmaps.Get(layer.ImagePath) is not { } bmp) continue;
+                var src = new Rect(0, 0, bmp.PixelSize.Width, bmp.PixelSize.Height);
+                if (highlight >= 0 && i > highlight)
+                    using (context.PushOpacity(0.4))
+                        context.DrawImage(bmp, src, dest);
+                else context.DrawImage(bmp, src, dest);
+            }
     }
 
     /// <summary>
-    /// Draws the selection as one shape: overlapping or touching areas merge (filled once, outlined only where the
-    /// union ends), so no border shows inside another area.
+    /// Tiled's grid: dashed lines that fade out as the cells get small, stronger every 10 cells, and the map's border.
     /// </summary>
+    private void DrawGrid(DrawingContext context, MapDocument doc, double tw, double th, int x0, int y0, int x1, int y1, Rect bounds)
+    {
+        static double Fade(double size) => Math.Clamp((size - 3) / 17, 0, 1);
+        var minor = Fade(Math.Min(tw, th));
+        var major = Fade(Math.Min(tw, th) * 10);
+        double Sx(int x) => Math.Round(_offset.X + x * tw) + 0.5;
+        double Sy(int y) => Math.Round(_offset.Y + y * th) + 0.5;
+        var top = Math.Max(Sy(0), 0);
+        var bottom = Math.Min(Sy(doc.Height), bounds.Height);
+        var left = Math.Max(Sx(0), 0);
+        var right = Math.Min(Sx(doc.Width), bounds.Width);
+        if (minor > 0 || major > 0)
+        {
+            var minorPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(96 * minor), 0, 0, 0)), 1, new DashStyle([2, 2], 0));
+            var majorPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, 96 * minor + 96 * major), 0, 0, 0)), 1, new DashStyle([2, 2], 0));
+            for (var x = x0; x <= x1 + 1; x++)
+            {
+                var isMajor = x % 10 == 0;
+                if (!isMajor && minor <= 0) continue;
+                context.DrawLine(isMajor ? majorPen : minorPen, new Point(Sx(x), top), new Point(Sx(x), bottom));
+            }
+            for (var y = y0; y <= y1 + 1; y++)
+            {
+                var isMajor = y % 10 == 0;
+                if (!isMajor && minor <= 0) continue;
+                context.DrawLine(isMajor ? majorPen : minorPen, new Point(left, Sy(y)), new Point(right, Sy(y)));
+            }
+        }
+        context.DrawRectangle(null, new Pen(new SolidColorBrush(Color.FromArgb(96, 0, 0, 0)), 1),
+            new Rect(Sx(0), Sy(0), Sx(doc.Width) - Sx(0), Sy(doc.Height) - Sy(0)));
+    }
+
+    /// <summary>
+    /// The tool under the cursor: the tiles it would paint at 75%, the cells it touches in blue (red where they fall
+    /// off the map).
+    /// </summary>
+    private void DrawBrush(DrawingContext context, MapDocument doc, MapBrush brush, double tw, double th, Rect bounds)
+    {
+        if (brush.Tiles.Count > 0 && _tileset.Get(doc.TilesetPath) is { } tileset)
+            using (CanvasPaint.Pixelated(context))
+            using (context.PushOpacity(0.75))
+                foreach (var ((x, y), t) in brush.Tiles)
+                {
+                    if (t < 0 || t >= doc.TileCount) continue;
+                    var r = new Rect(Math.Round(_offset.X + x * tw), Math.Round(_offset.Y + y * th), Math.Ceiling(tw), Math.Ceiling(th));
+                    if (!r.Intersects(bounds)) continue;
+                    var (ox, oy) = doc.TileOrigin(t);
+                    context.DrawImage(tileset, new Rect(ox, oy, doc.TileWidth, doc.TileHeight), r);
+                }
+        var cells = brush.Cells as ISet<(int X, int Y)> ?? brush.Cells.ToHashSet();
+        // only the part on screen (plus a ring, so edges at the border are right)
+        int sx0 = (int)Math.Floor(-_offset.X / tw) - 1, sy0 = (int)Math.Floor(-_offset.Y / th) - 1;
+        int sx1 = (int)Math.Ceiling((bounds.Width - _offset.X) / tw) + 1, sy1 = (int)Math.Ceiling((bounds.Height - _offset.Y) / th) + 1;
+        int bx0 = int.MaxValue, by0 = int.MaxValue, bx1 = int.MinValue, by1 = int.MinValue;
+        var anyOff = false;
+        foreach (var (x, y) in cells)
+        {
+            bx0 = Math.Min(bx0, x); by0 = Math.Min(by0, y); bx1 = Math.Max(bx1, x); by1 = Math.Max(by1, y);
+            anyOff |= !doc.IsInside(x, y);
+        }
+        bx0 = Math.Max(bx0, sx0); by0 = Math.Max(by0, sy0); bx1 = Math.Min(bx1, sx1); by1 = Math.Min(by1, sy1);
+        if (bx1 < bx0 || by1 < by0) return;
+        DrawRegion(context, (x, y) => cells.Contains((x, y)) && doc.IsInside(x, y), bx0, by0, bx1, by1, tw, th,
+            CanvasPaint.BrushFill, CanvasPaint.BrushPen);
+        if (anyOff)
+            DrawRegion(context, (x, y) => cells.Contains((x, y)) && !doc.IsInside(x, y), bx0, by0, bx1, by1, tw, th,
+                CanvasPaint.OffMapFill, CanvasPaint.OffMapPen);
+    }
+
+    /// <summary>The selection as one shape: filled once, outlined only where it ends.</summary>
     private void DrawSelection(DrawingContext context, MapDocument doc, IReadOnlyList<MapArea> sel,
         double tw, double th, int x0, int y0, int x1, int y1)
     {
@@ -463,30 +490,36 @@ public sealed class MapCanvas : Control
             for (var y = Math.Max(a.Y, gy0); y <= Math.Min(a.Bottom, gy1); y++)
                 for (var x = Math.Max(a.X, gx0); x <= Math.Min(a.Right, gx1); x++)
                     inside[(y - gy0) * gw + x - gx0] = true;
-        bool In(int x, int y) => x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1 && inside[(y - gy0) * gw + x - gx0];
+        DrawRegion(context, (x, y) => x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1 && inside[(y - gy0) * gw + x - gx0],
+            gx0, gy0, gx1, gy1, tw, th, CanvasPaint.SelectedFill, CanvasPaint.SelectedPen);
+    }
+
+    /// <summary>
+    /// A set of cells as one shape: one rectangle per horizontal run, and the outline only between a cell in it and one
+    /// out of it, joined into long segments.
+    /// </summary>
+    private void DrawRegion(DrawingContext context, Func<int, int, bool> inside, int gx0, int gy0, int gx1, int gy1,
+        double tw, double th, IBrush fill, IPen pen)
+    {
         double Sx(int x) => Math.Round(_offset.X + x * tw);
         double Sy(int y) => Math.Round(_offset.Y + y * th);
-
-        // fill: one rectangle per horizontal run of selected cells
+        bool In(int x, int y) => x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1 && inside(x, y);
         for (var y = gy0; y <= gy1; y++)
             for (var x = gx0; x <= gx1; x++)
             {
                 if (!In(x, y)) continue;
                 var end = x;
                 while (In(end + 1, y)) end++;
-                context.FillRectangle(CanvasPaint.SelectionFill, new Rect(Sx(x), Sy(y), Sx(end + 1) - Sx(x), Sy(y + 1) - Sy(y)));
+                context.FillRectangle(fill, new Rect(Sx(x), Sy(y), Sx(end + 1) - Sx(x), Sy(y + 1) - Sy(y)));
                 x = end;
             }
-
-        // outline: only the edges between a selected and an unselected cell, joined into long segments
-        var pen = CanvasPaint.SelectionPen;
         for (var y = gy0; y <= gy1 + 1; y++)
             for (var x = gx0; x <= gx1; x++)
             {
                 if (In(x, y - 1) == In(x, y)) continue;
                 var end = x;
                 while (end + 1 <= gx1 && In(end + 1, y - 1) != In(end + 1, y) && In(end + 1, y) == In(x, y)) end++;
-                context.DrawLine(pen, new Point(Sx(x) - 1, Sy(y)), new Point(Sx(end + 1) + 1, Sy(y)));
+                context.DrawLine(pen, new Point(Sx(x), Sy(y) + 0.5), new Point(Sx(end + 1) + 1, Sy(y) + 0.5));
                 x = end;
             }
         for (var x = gx0; x <= gx1 + 1; x++)
@@ -495,12 +528,46 @@ public sealed class MapCanvas : Control
                 if (In(x - 1, y) == In(x, y)) continue;
                 var end = y;
                 while (end + 1 <= gy1 && In(x - 1, end + 1) != In(x, end + 1) && In(x, end + 1) == In(x, y)) end++;
-                context.DrawLine(pen, new Point(Sx(x), Sy(y) - 1), new Point(Sx(x), Sy(end + 1) + 1));
+                context.DrawLine(pen, new Point(Sx(x) + 0.5, Sy(y)), new Point(Sx(x) + 0.5, Sy(end + 1) + 1));
                 y = end;
             }
     }
 
-    /// <summary>Cells painted but not applied yet: the tile each will draw (an X where it was erased).</summary>
+    /// <summary>
+    /// Who gets the map keys (tools, arrows) right now: this map (frame only), a text box (amber "digitando"),
+    /// or nobody yet (grey hint). Drawn over the view's bottom-left corner.
+    /// </summary>
+    private void DrawKeyboardBadge(DrawingContext context, Rect bounds)
+    {
+        if (bounds.Width < 160 || bounds.Height < 60) return;
+        string text;
+        IBrush back, fore;
+        if (KeysActive)
+        {
+            // the frame alone says the map has the keys
+            context.DrawRectangle(null, CanvasPaint.KeysFramePen, bounds.Deflate(1));
+            return;
+        }
+        if (TextBoxHasFocus)
+        {
+            text = IsPointerOver ? "Digitando no campo de texto · mexa o mouse no mapa para os atalhos" : "Digitando no campo de texto · os atalhos do mapa esperam";
+            back = CanvasPaint.KeysTypingBack;
+            fore = CanvasPaint.KeysTypingFore;
+        }
+        else
+        {
+            text = "Passe o mouse ou clique no mapa para usar os atalhos";
+            back = CanvasPaint.KeysOffBack;
+            fore = CanvasPaint.KeysOffFore;
+        }
+        var ft = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            CanvasPaint.BadgeFace, 11.5, fore);
+        var r = new Rect(10, bounds.Height - ft.Height - 18, ft.Width + 20, ft.Height + 8);
+        context.DrawRectangle(back, null, r, 6, 6);
+        context.DrawText(ft, new Point(r.X + 10, r.Y + 4));
+    }
+
+    /// <summary>Cells written and not drawn by a rendered version yet: the tile each will draw (an X where it was erased).</summary>
     private void DrawPaintPreview(DrawingContext context, MapDocument doc, IMapPainter painter, double tw, double th, Rect bounds)
     {
         var tileset = _tileset.Get(doc.TilesetPath);
@@ -523,13 +590,6 @@ public sealed class MapCanvas : Control
                         context.DrawLine(CanvasPaint.ErasePen, r.TopRight + new Point(-2, 2), r.BottomLeft + new Point(2, -2));
                     }
                 }
-            }
-        // a thin dashed frame around each pending cell when zoomed in, so painted-but-not-applied reads at a glance
-        if (tw >= 10)
-            foreach (var ((x, y), _) in painter.PaintPreview)
-            {
-                var r = new Rect(Math.Round(_offset.X + x * tw) + 0.5, Math.Round(_offset.Y + y * th) + 0.5, Math.Round(tw) - 1, Math.Round(th) - 1);
-                if (r.Intersects(bounds)) context.DrawRectangle(null, CanvasPaint.PaintPen, r);
             }
     }
 
@@ -695,137 +755,217 @@ public sealed class MapCanvas : Control
             context.DrawRectangle(CanvasPaint.PaintShapeFill, CanvasPaint.BoxDraftPen, BoxRect(draft).Deflate(0.5));
     }
 
-    /// <summary>Screen point → map pixel.</summary>
-    private (double X, double Y) MapPixel(Point p) =>
-        ((p.X - _offset.X) / EffectiveZoom, (p.Y - _offset.Y) / EffectiveZoom);
-
     private Rect AreaRect(MapArea a, double tw, double th) =>
         new(Math.Round(_offset.X + a.X * tw), Math.Round(_offset.Y + a.Y * th), Math.Max(2, a.W * tw), Math.Max(2, a.H * th));
 
-    private (int X, int Y)? CellAt(Point p)
+    /// <summary>The cell under a screen point, inside the map or not.</summary>
+    private (int X, int Y)? AnyCellAt(Point p)
     {
         if (Document is not { } doc) return null;
         var zoom = EffectiveZoom;
-        var x = (int)Math.Floor((p.X - _offset.X) / (doc.TileWidth * zoom));
-        var y = (int)Math.Floor((p.Y - _offset.Y) / (doc.TileHeight * zoom));
-        return doc.IsInside(x, y) ? (x, y) : null;
+        return ((int)Math.Floor((p.X - _offset.X) / (doc.TileWidth * zoom)), (int)Math.Floor((p.Y - _offset.Y) / (doc.TileHeight * zoom)));
     }
 
-    // ------------------------------------------------------------------ input
+    private (int X, int Y)? CellAt(Point p) => AnyCellAt(p) is { } c && Document!.IsInside(c.X, c.Y) ? c : null;
+
+    private MapPointer PointerAt(Point p, KeyModifiers mods)
+    {
+        var doc = Document!;
+        var zoom = EffectiveZoom;
+        double px = (p.X - _offset.X) / zoom, py = (p.Y - _offset.Y) / zoom;
+        return new MapPointer((int)Math.Floor(px / doc.TileWidth), (int)Math.Floor(py / doc.TileHeight), px, py, p.X, p.Y, mods);
+    }
+
+    // ------------------------------------------------------------------ pointer
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        // a click on the unfocused map only focuses it; the next click acts on the tiles
-        if (!IsFocused)
+        // coming from a text box (typing in the chat), a click on the map only takes the keys; the next click acts.
+        // From the palette, the tools or the layers it acts at once: choosing a tile and painting is one gesture.
+        if (TextBoxHasFocus || _focusedByHover)
         {
             Focus();
+            _focusedByHover = false;
             e.Handled = true;
             return;
         }
+        if (!IsFocused) Focus();
         var point = e.GetCurrentPoint(this);
         var props = point.Properties;
-        _press = point.Position;
-        _pressOffset = _offset;
-        // Space + left drag (or the middle button) moves the camera
-        _panning = props.IsMiddleButtonPressed || props.IsLeftButtonPressed && _spaceDown;
-        if (!_panning && IsCollisionEdit && (props.IsLeftButtonPressed || props.IsRightButtonPressed) && CellAt(point.Position) is not null)
+        var pos = point.Position;
+        _pointerAt = pos;
+        _mods = e.KeyModifiers;
+        e.Handled = true;
+        if (Document is null) return;
+        var kind = props.PointerUpdateKind;
+        // middle button, or Space + left: the camera
+        if (kind == PointerUpdateKind.MiddleButtonPressed || kind == PointerUpdateKind.LeftButtonPressed && _spaceDown)
         {
-            var (px, py) = MapPixel(point.Position);
-            _colliding = true;
-            Collision!.CollisionBegin(px, py, props.IsRightButtonPressed);
+            StartPan(pos);
             e.Pointer.Capture(this);
-            e.Handled = true;
             return;
         }
-        if (!_panning && (props.IsLeftButtonPressed || props.IsRightButtonPressed) && CellAt(point.Position) is { } cell)
+        if (Painter is not { } tools || _panning) return;
+        if (kind == PointerUpdateKind.LeftButtonPressed)
         {
-            if (IsPaintMode)
-            {
-                // Pintar: left paints, right picks what is on the cell (like Tiled)
-                if (props.IsRightButtonPressed) Painter!.PaintPick(cell.X, cell.Y);
-                else
-                {
-                    _painting = true;
-                    Painter!.PaintBegin(cell.X, cell.Y);
-                    e.Pointer.Capture(this);
-                }
-                e.Handled = true;
-                return;
-            }
-            if (props.IsRightButtonPressed)
-            {
-                CellMenuRequested?.Invoke(this, cell.X, cell.Y, point.Position);
-                e.Handled = true;
-                return;
-            }
+            if (tools.ToolPress(PointerAt(pos, e.KeyModifiers), MouseButton.Left)) _toolLeft = true;
         }
-        // left adds to the selection, Shift+left takes out; the right button does nothing for now
-        _removing = !_panning && props.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (!_panning && props.IsLeftButtonPressed && CellAt(point.Position) is { } c)
+        else if (kind == PointerUpdateKind.RightButtonPressed)
         {
-            _selecting = true;
-            _selectFrom = c;
-            _selectBase = Selection ?? [];
-            ApplyDrag(new MapArea(c.X, c.Y, 1, 1));
+            if (tools.ToolPress(PointerAt(pos, e.KeyModifiers), MouseButton.Right)) _toolRight = true;
+            else if (!_toolLeft && CellAt(pos) is { } cell) CellMenuRequested?.Invoke(this, cell.X, cell.Y, pos);
         }
-        UpdateCursor();
-        e.Pointer.Capture(this);
-        e.Handled = true;
+        if (_toolLeft || _toolRight) e.Pointer.Capture(this);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        TakeKeysOnHover();
         var p = e.GetPosition(this);
-        var cell = CellAt(p);
-        Hover = cell is { } c ? new MapArea(c.X, c.Y, 1, 1) : null;
-        if (_colliding)
-        {
-            var (px, py) = MapPixel(p);
-            Collision?.CollisionMove(px, py);
-            return;
-        }
-        if (_painting)
-        {
-            if (cell is { } pc) Painter?.PaintMove(pc.X, pc.Y);
-            return;
-        }
-        if (_press is not { } start) return;
-        if (_selecting)
-        {
-            if (cell is { } to) ApplyDrag(MapArea.Between(_selectFrom.X, _selectFrom.Y, to.X, to.Y));
-        }
-        else if (_panning)
+        _pointerAt = p;
+        _mods = e.KeyModifiers;
+        Hover = CellAt(p) is { } c ? new MapArea(c.X, c.Y, 1, 1) : null;
+        if (_panning && _press is { } start)
         {
             _offset = new Point(Math.Round(_pressOffset.X + p.X - start.X), Math.Round(_pressOffset.Y + p.Y - start.Y));
+            _placed = true;
             InvalidateVisual();
+            return;
         }
+        if (Document is not null) Painter?.ToolMove(PointerAt(p, e.KeyModifiers));
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_colliding)
+        var p = e.GetPosition(this);
+        _pointerAt = p;
+        var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (_panning && (kind == PointerUpdateKind.MiddleButtonReleased || kind == PointerUpdateKind.LeftButtonReleased))
         {
-            _colliding = false;
-            Collision?.CollisionEnd();
+            _panning = false;
+            _press = null;
         }
-        if (_painting)
+        if (Document is not null && Painter is { } tools)
         {
-            _painting = false;
-            Painter?.PaintEnd();
+            if (kind == PointerUpdateKind.LeftButtonReleased && _toolLeft)
+            {
+                _toolLeft = false;
+                tools.ToolRelease(PointerAt(p, e.KeyModifiers), MouseButton.Left);
+            }
+            else if (kind == PointerUpdateKind.RightButtonReleased && _toolRight)
+            {
+                _toolRight = false;
+                tools.ToolRelease(PointerAt(p, e.KeyModifiers), MouseButton.Right);
+            }
+            // the view may have moved under the pointer (pan): the tool follows it
+            if (!_panning) tools.ToolMove(PointerAt(p, e.KeyModifiers));
         }
-        _press = null;
-        _selecting = false;
-        _panning = false;
-        _removeArea = null;
+        if (!_panning && !_toolLeft && !_toolRight) e.Pointer.Capture(null);
         UpdateCursor();
-        e.Pointer.Capture(null);
         InvalidateVisual();
     }
 
-    // Space is tracked on the whole window: the canvas may not have the focus when the user holds it before clicking
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        // the window lost the pointer mid-stroke (another window, a menu): the stroke ends where it was
+        if (Document is not null && Painter is { } tools && _pointerAt is { } p)
+        {
+            if (_toolLeft) tools.ToolRelease(PointerAt(p, _mods), MouseButton.Left);
+            if (_toolRight) tools.ToolRelease(PointerAt(p, _mods), MouseButton.Right);
+        }
+        _toolLeft = _toolRight = false;
+        _panning = false;
+        _press = null;
+        UpdateCursor();
+    }
+
+    private void StartPan(Point at)
+    {
+        _panning = true;
+        _press = at;
+        _pressOffset = _offset;
+        UpdateCursor();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        Hover = null;
+        _pointerAt = null;
+        if (!_toolLeft && !_toolRight) Painter?.ToolLeave();
+        InvalidateVisual();   // the keys badge follows the pointer
+    }
+
+    protected override void OnPointerEntered(PointerEventArgs e)
+    {
+        base.OnPointerEntered(e);
+        InvalidateVisual();
+    }
+
+    /// <summary>The view moved under a still pointer (wheel, arrows, zoom): the tool gets the new cell.</summary>
+    private void PointerFollows()
+    {
+        if (_pointerAt is not { } p || Document is null || _panning) return;
+        var c = CellAt(p);
+        Hover = c is { } cell ? new MapArea(cell.X, cell.Y, 1, 1) : null;
+        Painter?.ToolMove(PointerAt(p, _mods));
+    }
+
+    // ------------------------------------------------------------------ wheel: scroll, Shift sideways, Ctrl zoom (Tiled)
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (Document is null) return;
+        e.Handled = true;
+        var ctrl = (e.KeyModifiers & KeyModifiers.Control) != 0;
+        if (ctrl != AssetsCraft.Desktop.Appearance.WheelZooms)
+        {
+            var d = Math.Abs(e.Delta.Y) >= Math.Abs(e.Delta.X) ? e.Delta.Y : e.Delta.X;
+            if (d == 0) return;
+            var current = EffectiveZoom;
+            // a notch steps through the levels; a touchpad's small deltas zoom smoothly
+            var next = Math.Abs(d) >= 1 ? StepZoom(current, d > 0 ? 1 : -1)
+                : d > 0 ? current * (1 + 0.3 * Math.Abs(d)) : current / (1 + 0.3 * Math.Abs(d));
+            SetZoomAt(e.GetPosition(this), Math.Round(Math.Clamp(next, MinZoom, MaxZoom), 4));
+            return;
+        }
+        // 3 lines of 1/20 of the view per notch, as a scroll view
+        double dx = e.Delta.X, dy = e.Delta.Y;
+        if ((e.KeyModifiers & KeyModifiers.Shift) != 0 && dx == 0) (dx, dy) = (dy, 0);
+        _offset = new Point(Math.Round(_offset.X + dx * 3 * Bounds.Width / 20), Math.Round(_offset.Y + dy * 3 * Bounds.Height / 20));
+        _placed = true;
+        InvalidateVisual();
+        PointerFollows();
+    }
+
+    /// <summary>The next of Tiled's zoom levels up (+1) or down (−1) from <paramref name="current"/>.</summary>
+    public static double StepZoom(double current, int direction) => direction > 0
+        ? ZoomLevels.FirstOrDefault(z => z > current + 1e-6, Math.Min(MaxZoom, current))
+        : ZoomLevels.LastOrDefault(z => z < current - 1e-6, Math.Max(MinZoom, current));
+
+    private void SetZoomAt(Point anchor, double next)
+    {
+        var current = EffectiveZoom;
+        if (Math.Abs(next - current) < 1e-6) return;
+        ZoomAround(anchor, current, next);
+        _wheelZoom = true;
+        try { SetCurrentValue(ZoomProperty, next); }
+        finally { _wheelZoom = false; }
+        EffectiveZoom = next;   // two notches in one frame: the second steps from here
+        _placed = true;
+        InvalidateVisual();
+        PointerFollows();
+    }
+
+    private void ZoomAtCenter(double next) => SetZoomAt(new Point(Bounds.Width / 2, Bounds.Height / 2), next);
+
+    // ------------------------------------------------------------------ keys (tracked on the whole window)
+
     private TopLevel? _top;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -839,16 +979,6 @@ public sealed class MapCanvas : Control
         _top?.AddHandler(LostFocusEvent, OnTopFocusChanged, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
-    // focus moved anywhere in the window: the WASD badge may change (map ↔ text box)
-    private void OnTopFocusChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
-        Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
-
-    /// <summary>A text box has the keyboard: letters (WASD too) go into it, not to the camera.</summary>
-    private bool TextBoxHasFocus => _top?.FocusManager?.GetFocusedElement() is TextBox;
-
-    /// <summary>WASD moves this map's camera now: no text box typing, and the map is focused or under the pointer.</summary>
-    private bool WasdActive => IsEffectivelyVisible && !TextBoxHasFocus && (IsFocused || IsPointerOver || _press is not null);
-
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
@@ -858,36 +988,117 @@ public sealed class MapCanvas : Control
         _top?.RemoveHandler(LostFocusEvent, OnTopFocusChanged);
         if (_top is not null) _top.LostFocus -= OnTopLostFocus;
         _top = null;
-        _wasd.Clear();
+        _arrows.Clear();
         DropComposite();
         _bitmaps.Dispose();
         _tileset.Dispose();
     }
 
+    // focus moved anywhere in the window: the keys badge may change (map ↔ text box)
+    private void OnTopFocusChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+
+    /// <summary>A text box has the keyboard: letters go into it, not to the map.</summary>
+    private bool TextBoxHasFocus => _top?.FocusManager?.GetFocusedElement() is TextBox;
+
+    /// <summary>The map keys (tools, arrows, zoom) go to this map now: no text box typing, the map focused or under the pointer.</summary>
+    private bool KeysActive => IsEffectivelyVisible && Document is not null && !TextBoxHasFocus
+                               && (IsFocused || IsPointerOver || _toolLeft || _toolRight || _panning);
+
+    private long _lastTypedAt;
+    private bool _focusedByHover;
+
+    /// <summary>
+    /// Pointer moving over the map takes the keyboard from a text box, so the keys work without a click.
+    /// Not while typing: a key in the text box less than a second ago keeps the focus there.
+    /// The first click after a hover focus still only arms the map (same as a click on an unfocused map).
+    /// </summary>
+    private void TakeKeysOnHover()
+    {
+        if (IsFocused || !IsEffectivelyVisible || _top is null) return;
+        if (Environment.TickCount64 - _lastTypedAt < 1000) return;
+        if (!TextBoxHasFocus) return;   // nothing typed into: the keys already follow the pointer
+        _focusedByHover = Focus();
+        InvalidateVisual();
+    }
+
+    protected override void OnLostFocus(Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        _focusedByHover = false;
+    }
+
+    private static KeyModifiers ModifierOf(Key key) => key switch
+    {
+        Key.LeftShift or Key.RightShift => KeyModifiers.Shift,
+        Key.LeftCtrl or Key.RightCtrl => KeyModifiers.Control,
+        Key.LeftAlt or Key.RightAlt => KeyModifiers.Alt,
+        _ => KeyModifiers.None,
+    };
+
     private void OnTopKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space && WasdDirection(e.Key) is null) return;
-        // typing in a text box keeps its keys; over the map (or with the map focused) Space/WASD move the camera
-        if (!WasdActive) return;
-        if (e.Key != Key.Space)
+        if (TextBoxHasFocus) _lastTypedAt = Environment.TickCount64;
+        if (!KeysActive) return;
+        if (ModifierOf(e.Key) is var mod && mod != KeyModifiers.None)
         {
-            if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0) return;
-            _lastModifiers = e.KeyModifiers;
-            if (_wasd.Count == 0) _wasdOffset = new Vector(_offset.X, _offset.Y);
-            _wasd.Add(e.Key);
-            StartWasd();
+            _mods = e.KeyModifiers | mod;
+            Painter?.ToolModifiers(_mods);
+            return;
+        }
+        _mods = e.KeyModifiers;
+        if (e.Handled) return;
+        var ctrl = (e.KeyModifiers & KeyModifiers.Control) != 0;
+        var alt = (e.KeyModifiers & KeyModifiers.Alt) != 0;
+        switch (e.Key)
+        {
+            case Key.Space:
+                if (!_spaceDown)
+                {
+                    _spaceDown = true;
+                    // Space while a stroke is down: the camera takes over from here (the stroke waits)
+                    if ((_toolLeft || _toolRight) && _pointerAt is { } at) StartPan(at);
+                    UpdateCursor();
+                }
+                e.Handled = true;   // don't press a focused button
+                return;
+            case Key.Left or Key.Right or Key.Up or Key.Down when !ctrl && !alt:
+                if (_arrows.Count == 0) _arrowOffset = new Vector(_offset.X, _offset.Y);
+                _arrows.Add(e.Key);
+                StartArrows();
+                e.Handled = true;
+                return;
+            case Key.C when alt && !ctrl:
+                if (Hover is { } h) _ = _top?.Clipboard?.SetTextAsync($"{h.X}, {h.Y}");
+                e.Handled = true;
+                return;
+        }
+        if (Painter?.ToolKey(e.Key, e.KeyModifiers) == true)
+        {
             e.Handled = true;
             return;
         }
-        _spaceDown = true;
-        UpdateCursor();
-        e.Handled = true;   // don't press a focused button
+        // zoom: + and − at the center of the view, Ctrl+0 real size, Ctrl+/ fit
+        var shiftOnly = (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None;
+        if (shiftOnly && e.Key is Key.OemPlus or Key.Add) { ZoomAtCenter(StepZoom(EffectiveZoom, 1)); e.Handled = true; }
+        else if (shiftOnly && e.Key is Key.OemMinus or Key.Subtract) { ZoomAtCenter(StepZoom(EffectiveZoom, -1)); e.Handled = true; }
+        else if (ctrl && e.Key is Key.D0 or Key.NumPad0) { ZoomAtCenter(1); e.Handled = true; }
+        else if (ctrl && e.Key is Key.Oem2 or Key.Divide or Key.AbntC1)
+        {
+            SetCurrentValue(ZoomProperty, 0d);
+            e.Handled = true;
+        }
     }
 
     private void OnTopKeyUp(object? sender, KeyEventArgs e)
     {
-        _lastModifiers = e.KeyModifiers;
-        if (_wasd.Remove(e.Key)) { e.Handled = true; return; }
+        if (ModifierOf(e.Key) is var mod && mod != KeyModifiers.None)
+        {
+            _mods = e.KeyModifiers & ~mod;
+            if (KeysActive) Painter?.ToolModifiers(_mods);
+            return;
+        }
+        if (_arrows.Remove(e.Key)) { e.Handled = true; return; }
         if (e.Key != Key.Space || !_spaceDown) return;
         _spaceDown = false;
         UpdateCursor();
@@ -898,193 +1109,75 @@ public sealed class MapCanvas : Control
     {
         if (_top?.IsKeyboardFocusWithin == true) return;
         _spaceDown = false;
-        _wasd.Clear();
+        _arrows.Clear();
+        if (_mods != KeyModifiers.None)
+        {
+            _mods = KeyModifiers.None;
+            Painter?.ToolModifiers(_mods);
+        }
         UpdateCursor();
     }
 
-    // ------------------------------------------------------------------ WASD: move the camera while the keys are held
+    // ------------------------------------------------------------------ arrows: smooth scroll while held (0.5 px/ms)
 
-    private const double WasdSpeed = 900;   // screen pixels per second (Shift = 2.5×)
-    private readonly HashSet<Key> _wasd = [];
-    private bool _wasdRunning;
-    private readonly System.Diagnostics.Stopwatch _wasdClock = new();
+    private const double ArrowSpeed = 500;   // screen pixels per second
+    private readonly HashSet<Key> _arrows = [];
+    private bool _arrowsRunning;
+    private readonly System.Diagnostics.Stopwatch _arrowClock = new();
+    private Vector _arrowOffset;
 
-    private static (int X, int Y)? WasdDirection(Key key) => key switch
+    private static (int X, int Y)? ArrowDirection(Key key) => key switch
     {
-        Key.W => (0, 1),    // camera up = map moves down
-        Key.S => (0, -1),
-        Key.A => (1, 0),
-        Key.D => (-1, 0),
+        Key.Up => (0, 1),       // view up = map moves down
+        Key.Down => (0, -1),
+        Key.Left => (1, 0),
+        Key.Right => (-1, 0),
         _ => null,
     };
 
     // one step per screen frame (vsync), not a timer: smooth and in step with the redraw
-    private void StartWasd()
+    private void StartArrows()
     {
-        if (_wasdRunning || _top is null) return;
-        _wasdRunning = true;
-        _wasdClock.Restart();
-        _top.RequestAnimationFrame(OnWasdFrame);
+        if (_arrowsRunning || _top is null) return;
+        _arrowsRunning = true;
+        _arrowClock.Restart();
+        _top.RequestAnimationFrame(OnArrowFrame);
     }
 
-    private void OnWasdFrame(TimeSpan _)
+    private void OnArrowFrame(TimeSpan _)
     {
-        if (!StepWasd()) { _wasdRunning = false; return; }
-        if (_top is null) { _wasdRunning = false; return; }
-        _top.RequestAnimationFrame(OnWasdFrame);
+        if (!StepArrows() || _top is null) { _arrowsRunning = false; return; }
+        _top.RequestAnimationFrame(OnArrowFrame);
     }
 
-    private bool StepWasd()
+    private bool StepArrows()
     {
-        if (_wasd.Count == 0 || Document is null || !IsEffectivelyVisible)
+        if (_arrows.Count == 0 || Document is null || !IsEffectivelyVisible)
         {
-            _wasd.Clear();
+            _arrows.Clear();
             return false;
         }
-        var dt = Math.Min(0.05, _wasdClock.Elapsed.TotalSeconds);
-        _wasdClock.Restart();
+        var dt = Math.Min(0.05, _arrowClock.Elapsed.TotalSeconds);
+        _arrowClock.Restart();
         double dx = 0, dy = 0;
-        foreach (var k in _wasd)
-            if (WasdDirection(k) is { } d) { dx += d.X; dy += d.Y; }
+        foreach (var k in _arrows)
+            if (ArrowDirection(k) is { } d) { dx += d.X; dy += d.Y; }
         if (dx == 0 && dy == 0) return true;
-        // the view may have moved by other means (drag, wheel zoom) since the last step
-        if (Math.Round(_wasdOffset.X) != _offset.X || Math.Round(_wasdOffset.Y) != _offset.Y) _wasdOffset = new Vector(_offset.X, _offset.Y);
-        var fast = (_lastModifiers & KeyModifiers.Shift) != 0;
-        var step = WasdSpeed * (fast ? 2.5 : 1) * dt / Math.Sqrt(dx * dx + dy * dy);
-        _wasdOffset += new Vector(dx * step, dy * step);
-        _offset = new Point(Math.Round(_wasdOffset.X), Math.Round(_wasdOffset.Y));
+        // the view may have moved by other means (drag, wheel) since the last step
+        if (Math.Round(_arrowOffset.X) != _offset.X || Math.Round(_arrowOffset.Y) != _offset.Y) _arrowOffset = new Vector(_offset.X, _offset.Y);
+        var step = ArrowSpeed * dt;
+        _arrowOffset += new Vector(dx * step, dy * step);
+        _offset = new Point(Math.Round(_arrowOffset.X), Math.Round(_arrowOffset.Y));
         _placed = true;
         InvalidateVisual();
+        PointerFollows();
         return true;
     }
 
-    private Vector _wasdOffset;
-    private KeyModifiers _lastModifiers;
-
-    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+    private static readonly Cursor OpenHandCursor = new(StandardCursorType.Hand);
     private static readonly Cursor MoveCursor = new(StandardCursorType.SizeAll);
 
-    private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
-
-    private void UpdateCursor() => Cursor = _panning ? MoveCursor : _spaceDown ? HandCursor : IsPaintMode || IsCollisionEdit ? CrossCursor : Cursor.Default;
-
-    /// <summary>Selection while dragging: the area added to (left) or cut out of (Shift+left) what was selected before.</summary>
-    private void ApplyDrag(MapArea area)
-    {
-        if (_removing)
-        {
-            _removeArea = area;
-            var rest = Subtract(_selectBase, area);
-            Selection = rest.Count == 0 ? null : rest;
-            InvalidateVisual();
-        }
-        // a tile that is already selected adds nothing (keeps the quote free of repeats)
-        else if (_selectBase.Any(a => a.X <= area.X && a.Y <= area.Y && a.Right >= area.Right && a.Bottom >= area.Bottom))
-            Selection = _selectBase.Count == 0 ? null : _selectBase;
-        else Selection = [.. _selectBase, area];
-    }
-
-    /// <summary>The areas minus <paramref name="cut"/>: each area that overlaps it splits into up to 4 rectangles.</summary>
-    private static List<MapArea> Subtract(IReadOnlyList<MapArea> areas, MapArea cut)
-    {
-        var result = new List<MapArea>();
-        foreach (var a in areas)
-        {
-            int ix0 = Math.Max(a.X, cut.X), iy0 = Math.Max(a.Y, cut.Y), ix1 = Math.Min(a.Right, cut.Right), iy1 = Math.Min(a.Bottom, cut.Bottom);
-            if (ix0 > ix1 || iy0 > iy1) { result.Add(a); continue; }
-            if (a.Y < iy0) result.Add(new MapArea(a.X, a.Y, a.W, iy0 - a.Y));                       // above
-            if (a.Bottom > iy1) result.Add(new MapArea(a.X, iy1 + 1, a.W, a.Bottom - iy1));         // below
-            if (a.X < ix0) result.Add(new MapArea(a.X, iy0, ix0 - a.X, iy1 - iy0 + 1));             // left
-            if (a.Right > ix1) result.Add(new MapArea(ix1 + 1, iy0, a.Right - ix1, iy1 - iy0 + 1)); // right
-        }
-        return result;
-    }
-
-    protected override void OnPointerExited(PointerEventArgs e)
-    {
-        base.OnPointerExited(e);
-        Hover = null;
-        InvalidateVisual();   // the WASD badge follows the pointer
-    }
-
-    protected override void OnPointerEntered(PointerEventArgs e)
-    {
-        base.OnPointerEntered(e);
-        InvalidateVisual();
-    }
-
-    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
-    {
-        base.OnPointerWheelChanged(e);
-        if (Document is null) return;
-        var current = EffectiveZoom;
-        var next = e.Delta.Y > 0
-            ? ZoomSteps.FirstOrDefault(z => z > current + 1e-6, ZoomSteps[^1])
-            : ZoomSteps.LastOrDefault(z => z < current - 1e-6, ZoomSteps[0]);
-        if (Math.Abs(next - current) < 1e-6) return;
-        ZoomAround(e.GetPosition(this), current, next);
-        _wheelZoom = true;
-        try { SetCurrentValue(ZoomProperty, next); }
-        finally { _wheelZoom = false; }
-        _placed = true;
-        e.Handled = true;
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        base.OnKeyDown(e);
-        // tool keys of the map section: V selects, and from Selecionar the brush keys pick a tool directly
-        if (Painter is ProjectViewModel tools && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift)) == 0)
-        {
-            MapTool? pick = e.Key == Key.V ? MapTool.Select
-                : !tools.IsSelectTool ? null
-                : tools.IsCollisionView ? e.Key switch
-                {
-                    Key.B => MapTool.Collision, Key.L => MapTool.CollisionFree, Key.D => MapTool.CollisionSlope, Key.C => MapTool.CollisionBox, _ => null,
-                }
-                : !tools.IsNormalView ? null
-                : e.Key switch
-                {
-                    Key.B => MapTool.Brush, Key.R => MapTool.Rect, Key.F => MapTool.Fill, Key.E => MapTool.Eraser,
-                    Key.I => MapTool.Picker, _ => null,
-                };
-            if (pick is { } t) { tools.MapTool = t; e.Handled = true; return; }
-            if (e.Key == Key.Escape && IsPaintMode) { tools.MapTool = MapTool.Select; e.Handled = true; return; }
-        }
-        if (IsCollisionEdit && Collision is { } ce)
-        {
-            if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { ce.CollisionUndo(); e.Handled = true; return; }
-            if (e.Key is Key.Delete or Key.Back) { ce.DeleteSelectedBox(); e.Handled = true; return; }
-            // Esc: drop the selected box, else leave collision mode (back to painting / selecting tiles)
-            if (e.Key == Key.Escape) { ce.CollisionEscape(); e.Handled = true; return; }
-            if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
-            {
-                CollisionTool? tool = e.Key switch
-                {
-                    Key.B => CollisionTool.Block, Key.L => CollisionTool.Free, Key.D => CollisionTool.Slope, Key.C => CollisionTool.Box, _ => null,
-                };
-                if (tool is { } t) { ce.CollisionKey(t); e.Handled = true; return; }
-            }
-        }
-        else if (IsPaintMode && Painter is { } p)
-        {
-            if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { p.PaintUndo(); e.Handled = true; return; }
-            if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
-            {
-                PaintTool? tool = e.Key switch
-                {
-                    Key.B => PaintTool.Pencil, Key.R => PaintTool.Rect, Key.F => PaintTool.Fill,
-                    Key.E => PaintTool.Eraser, Key.I => PaintTool.Picker, _ => null,
-                };
-                if (tool is { } t) { p.PaintKey(t); e.Handled = true; return; }
-            }
-        }
-        if (e.Key == Key.Escape && Selection is not null)
-        {
-            Selection = null;
-            e.Handled = true;
-        }
-    }
+    private void UpdateCursor() => Cursor = _panning ? MoveCursor : _spaceDown ? OpenHandCursor : Cursor.Default;
 
     /// <summary>Centers the view on a cell (keeps the zoom).</summary>
     public void CenterOn(int x, int y)

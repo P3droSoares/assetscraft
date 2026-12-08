@@ -4,7 +4,19 @@ using AssetsCraft.Core.Maps;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-public enum CollisionTool { Block, Free, Reset, Box, Slope }
+/// <summary>
+/// A "color" of the collision palette: what the tools paint in the Colisão view (0 free, 1 wall, 2-5 the diagonal
+/// half blocks ◣ ◢ ◤ ◥, the solid half).
+/// </summary>
+public sealed partial class CollisionInkItem(int shape, string label, string tip, string geometry) : ObservableObject
+{
+    public int Shape { get; } = shape;
+    public string Label { get; } = label;
+    public string Tip { get; } = tip;
+    public Avalonia.Media.Geometry Geometry { get; } = Avalonia.Media.Geometry.Parse(geometry);
+    public bool IsFree => Shape == 0;
+    [ObservableProperty] private bool _isSelected;
+}
 
 /// <summary>What the map canvas needs to draw and edit the collision (world pixels for the boxes).</summary>
 public interface ICollisionEditor
@@ -15,13 +27,7 @@ public interface ICollisionEditor
     CollisionBox? SelectedBox { get; }
     /// <summary>Box being dragged (Caixa), for the preview.</summary>
     CollisionBox? DraftBox { get; }
-    int BrushSize { get; }
-    /// <summary>Left button (erase = right button: frees the cell / deletes the box).</summary>
-    void CollisionBegin(double px, double py, bool erase);
-    void CollisionMove(double px, double py);
-    void CollisionEnd();
     void CollisionUndo();
-    void CollisionKey(CollisionTool tool);
     void DeleteSelectedBox();
     void CollisionEscape();
     event Action? CollisionChanged;
@@ -36,9 +42,8 @@ public sealed partial class ProjectViewModel : ICollisionEditor
 {
     private CollisionMap? _savedCollision;
     private readonly Stack<CollisionMap> _collisionUndo = new();
+    private readonly Stack<CollisionMap> _collisionRedo = new();
     private (int X, int Y)? _boxFrom;
-    private bool _collisionDrag;
-    private bool _collisionErase;
 
     public event Action? CollisionChanged;
 
@@ -54,31 +59,38 @@ public sealed partial class ProjectViewModel : ICollisionEditor
 
     [ObservableProperty] private CollisionMap? _collision;
 
+    /// <summary>The collision palette: Parede, Livre and the four diagonal half tiles.</summary>
+    public IReadOnlyList<CollisionInkItem> CollisionInks { get; } =
+    [
+        new(1, "Parede", "Parede: ninguém passa (1)", "M0,0 H14 V14 H0 Z"),
+        new(0, "Livre", "Livre: dá para andar (2)", "M0,0 H14 V14 H0 Z"),
+        new(2, "Meio · baixo esq.", "Meio tile na diagonal, cheio embaixo à esquerda (3)", "M0,0 V14 H14 Z"),
+        new(3, "Meio · baixo dir.", "Meio tile na diagonal, cheio embaixo à direita (4)", "M14,0 V14 H0 Z"),
+        new(4, "Meio · cima esq.", "Meio tile na diagonal, cheio em cima à esquerda (5)", "M0,0 H14 L0,14 Z"),
+        new(5, "Meio · cima dir.", "Meio tile na diagonal, cheio em cima à direita (6)", "M0,0 H14 V14 Z"),
+    ];
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBlockTool), nameof(IsFreeTool), nameof(IsResetTool), nameof(IsBoxTool), nameof(CollisionHint))]
-    private CollisionTool _collisionTool = CollisionTool.Block;
+    [NotifyPropertyChangedFor(nameof(MapToolHint))]
+    private CollisionInkItem? _selectedCollisionInk;
 
-    public bool IsBlockTool => CollisionTool == CollisionTool.Block;
-    public bool IsFreeTool => CollisionTool == CollisionTool.Free;
-    public bool IsResetTool => CollisionTool == CollisionTool.Reset;
-    public bool IsBoxTool => CollisionTool == CollisionTool.Box;
-
-    /// <summary>Half block the Diagonal tool paints: 2 ◣, 3 ◢, 4 ◤, 5 ◥ (the solid half).</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSlopeBL), nameof(IsSlopeBR), nameof(IsSlopeTL), nameof(IsSlopeTR))]
-    private int _slopeShape = 2;
-
-    public bool IsSlopeBL => SlopeShape == 2;
-    public bool IsSlopeBR => SlopeShape == 3;
-    public bool IsSlopeTL => SlopeShape == 4;
-    public bool IsSlopeTR => SlopeShape == 5;
+    partial void OnSelectedCollisionInkChanged(CollisionInkItem? value)
+    {
+        foreach (var i in CollisionInks) i.IsSelected = i == value;
+        RefreshBrush();
+    }
 
     [RelayCommand]
-    private void SetSlopeShape(string? shape)
+    private void PickCollisionInk(CollisionInkItem? ink)
     {
-        if (int.TryParse(shape, out var k) && k is >= 2 and <= 5) SlopeShape = k;
-        if (MapTool != MapTool.CollisionSlope) MapTool = MapTool.CollisionSlope;
+        if (ink is null) return;
+        SelectedCollisionInk = ink;
+        if (MapViewMode != MapViewMode.Collision) MapViewMode = MapViewMode.Collision;
+        // as picking a tile in Tiled: a tool that paints takes it
+        if (MapTool is not (MapTool.Stamp or MapTool.Terrain or MapTool.Bucket or MapTool.Shape)) MapTool = MapTool.Stamp;
     }
+
+    public bool IsBoxTool => MapTool == MapTool.CollisionBox;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedBox), nameof(SelectedBoxText))]
@@ -114,14 +126,6 @@ public sealed partial class ProjectViewModel : ICollisionEditor
     public string CollisionPathText => CollisionPath is { Length: > 0 } p && Game is { } g
         ? System.IO.Path.GetRelativePath(g.Path, p).Replace('\\', '/') : "vincule o projeto do jogo";
 
-    public string CollisionHint => CollisionTool switch
-    {
-        CollisionTool.Free => "Liberar: pinte onde se pode andar · botão direito bloqueia · salva sozinho no jogo",
-        CollisionTool.Slope => "Diagonal: pinte meio tile cortado na diagonal (a parte cheia é a do desenho) · botão direito libera · salva sozinho",
-        CollisionTool.Box => "Caixa: arraste uma caixa em pixels (casas, cercas, pedras do PNG) · clique seleciona · Delete ou botão direito apaga",
-        _ => "Bloquear: pinte onde ninguém passa · botão direito libera · salva sozinho no jogo",
-    };
-
     /// <summary>
     /// The one collision file of the map, in the conversation (maps/&lt;map&gt;.collision.json): the brush and the
     /// assistant both edit it, and every save mirrors it to the game (<see cref="CollisionPath"/>).
@@ -135,7 +139,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
 
     partial void OnIsCollisionModeChanged(bool value)
     {
-        if (!value && ShowsCollisionOptions) MapTool = MapTool.Select;
+        SelectedCollisionInk ??= CollisionInks[0];
         if (value)
         {
             EnsureCollision();
@@ -186,6 +190,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
             Collision = loaded;
             _savedCollision = loaded.Clone();
             _collisionUndo.Clear();
+            _collisionRedo.Clear();
             IsCollisionDirty = false;
             CollisionFailed = false;
             CollisionStatus = File.Exists(path) ? $"No jogo: {CollisionPathText}" : $"Ainda sem colisão editada: a primeira edição cria {CollisionPathText}";
@@ -251,10 +256,9 @@ public sealed partial class ProjectViewModel : ICollisionEditor
         IsCollisionDirty = _savedCollision is null || Collision is null || !Collision.SameAs(_savedCollision);
         UpdateCollisionStats();
         CollisionChanged?.Invoke();
-        if (IsCollisionDirty) ScheduleCollisionSave();
     }
 
-    /// <summary>Every edit goes to the game by itself, a moment after the stroke (no Save button).</summary>
+    /// <summary>Saves a moment later: only for what the app fixes by itself (Ctrl+S saves the user's edits, as in Tiled).</summary>
     private void ScheduleCollisionSave()
     {
         _collisionSaveDelay?.Cancel();
@@ -265,7 +269,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
         {
             try { await Task.Delay(450, token); }
             catch (OperationCanceledException) { return; }
-            if (_collisionDrag) { ScheduleCollisionSave(); return; }
+            if (_collisionStroke || _boxFrom is not null) { ScheduleCollisionSave(); return; }
             await SaveCollision();
         }
     }
@@ -317,6 +321,9 @@ public sealed partial class ProjectViewModel : ICollisionEditor
     private void PushCollisionUndo()
     {
         if (Collision is null) return;
+        // a new edit drops what Ctrl+Y could put back (kept aside in case the edit changes nothing)
+        _redoBeforePush = _collisionRedo.Count > 0 ? _collisionRedo.ToArray() : null;
+        _collisionRedo.Clear();
         _collisionUndo.Push(Collision.Clone());
         if (_collisionUndo.Count > 200)
         {
@@ -326,58 +333,49 @@ public sealed partial class ProjectViewModel : ICollisionEditor
         }
     }
 
-    // ------------------------------------------------------------------ canvas
+    // ------------------------------------------------------------------ the collision box tool (C)
 
-    public void CollisionBegin(double px, double py, bool erase)
+    /// <summary>
+    /// Caixa: a press on a box selects it (right button deletes it), elsewhere starts a new box in pixels.
+    /// True: a box is being dragged (move and release follow).
+    /// </summary>
+    public bool BoxPress(double px, double py, bool right)
     {
-        if (Map is not { } m || Collision is not { } c) return;
-        int x = (int)Math.Floor(px / m.TileWidth), y = (int)Math.Floor(py / m.TileHeight);
-        if (CollisionTool == CollisionTool.Box)
+        EnsureCollision();
+        if (Collision is not { } c) return false;
+        var hit = c.Boxes.LastOrDefault(b => b.Contains(px, py));
+        var hitAny = c.Boxes.Any(b => b.Contains(px, py));
+        if (right)
         {
-            var hit = c.Boxes.LastOrDefault(b => b.Contains(px, py));
-            var hitAny = c.Boxes.Any(b => b.Contains(px, py));
-            if (erase)
-            {
-                if (hitAny)
-                {
-                    PushCollisionUndo();
-                    c.Boxes.Remove(hit);
-                    if (SelectedBox == hit) SelectedBox = null;
-                    Touch();
-                }
-                return;
-            }
             if (hitAny)
             {
-                SelectedBox = hit;
-                return;
+                PushCollisionUndo();
+                c.Boxes.Remove(hit);
+                if (SelectedBox == hit) SelectedBox = null;
+                Touch();
             }
-            SelectedBox = null;
-            _boxFrom = (Snap(px), Snap(py));
-            DraftBox = new CollisionBox(_boxFrom.Value.X, _boxFrom.Value.Y, 0, 0);
-            _collisionDrag = true;
-            CollisionChanged?.Invoke();
-            return;
+            return false;
         }
-        PushCollisionUndo();
-        _collisionDrag = true;
-        _collisionErase = erase;
-        StampCollision(x, y);
-    }
-
-    public void CollisionMove(double px, double py)
-    {
-        if (!_collisionDrag || Map is not { } m) return;
-        if (_boxFrom is { } from)
+        if (hitAny)
         {
-            DraftBox = CollisionBox.Between(from.X, from.Y, Snap(px), Snap(py));
-            CollisionChanged?.Invoke();
-            return;
+            SelectedBox = hit;
+            return false;
         }
-        StampCollision((int)Math.Floor(px / m.TileWidth), (int)Math.Floor(py / m.TileHeight));
+        SelectedBox = null;
+        _boxFrom = (Snap(px), Snap(py));
+        DraftBox = new CollisionBox(_boxFrom.Value.X, _boxFrom.Value.Y, 0, 0);
+        CollisionChanged?.Invoke();
+        return true;
     }
 
-    public void CollisionEnd()
+    public void BoxMove(double px, double py)
+    {
+        if (_boxFrom is not { } from) return;
+        DraftBox = CollisionBox.Between(from.X, from.Y, Snap(px), Snap(py));
+        CollisionChanged?.Invoke();
+    }
+
+    public void BoxRelease()
     {
         if (_boxFrom is not null && DraftBox is { W: >= 2, H: >= 2 } box && Collision is { } c)
         {
@@ -388,56 +386,60 @@ public sealed partial class ProjectViewModel : ICollisionEditor
         }
         _boxFrom = null;
         DraftBox = null;
-        _collisionDrag = false;
+        CollisionChanged?.Invoke();
+    }
+
+    /// <summary>The box being drawn is dropped (Esc, another tool).</summary>
+    private void BoxCancel()
+    {
+        if (_boxFrom is null && DraftBox is null) return;
+        _boxFrom = null;
+        DraftBox = null;
         CollisionChanged?.Invoke();
     }
 
     /// <summary>Boxes snap to 2 px (pixel art at 16 px tiles: fine enough, easy to hit).</summary>
     private static int Snap(double v) => (int)Math.Round(v / 2) * 2;
 
-    private void StampCollision(int cx, int cy)
+    private CollisionMap[]? _redoBeforePush;
+
+    /// <summary>The edit changed nothing: its undo snapshot goes, and the redo steps come back.</summary>
+    private void DropCollisionUndo()
     {
-        if (Map is not { } m || Collision is not { } c) return;
-        var size = Math.Max(1, BrushSize);
-        var r0 = -(size - 1) / 2;
-        var changed = false;
-        for (var dy = 0; dy < size; dy++)
-            for (var dx = 0; dx < size; dx++)
-            {
-                int x = cx + r0 + dx, y = cy + r0 + dy;
-                if (!m.IsInside(x, y)) continue;
-                changed |= CollisionTool switch
-                {
-                    CollisionTool.Reset => c.Reset(x, y),
-                    CollisionTool.Slope => _collisionErase ? c.SetSolid(m, x, y, false) : c.SetSlope(m, x, y, SlopeShape),
-                    CollisionTool.Free => c.SetSolid(m, x, y, _collisionErase),
-                    _ => c.SetSolid(m, x, y, !_collisionErase),
-                };
-            }
-        if (changed) Touch();
+        if (_collisionUndo.Count > 0) _collisionUndo.Pop();
+        if (_redoBeforePush is { } kept)
+        {
+            _collisionRedo.Clear();
+            for (var i = kept.Length - 1; i >= 0; i--) _collisionRedo.Push(kept[i]);
+        }
+        _redoBeforePush = null;
     }
 
     public void CollisionUndo()
     {
-        if (_collisionUndo.Count == 0) return;
+        if (_collisionStroke || _collisionUndo.Count == 0 || Collision is null) return;
+        _collisionRedo.Push(Collision.Clone());
         Collision = _collisionUndo.Pop();
         SelectedBox = null;
         Touch();
     }
 
-    public void CollisionKey(CollisionTool tool) => CollisionTool = tool;
+    public void CollisionRedo()
+    {
+        if (_collisionStroke || _collisionRedo.Count == 0 || Collision is null) return;
+        _collisionUndo.Push(Collision.Clone());
+        Collision = _collisionRedo.Pop();
+        SelectedBox = null;
+        Touch();
+    }
 
+    /// <summary>Esc on the collision: drops the box being drawn and the selected box.</summary>
     public void CollisionEscape()
     {
-        if (DraftBox is not null || SelectedBox is not null)
-        {
-            DraftBox = null;
-            SelectedBox = null;
-            _boxFrom = null;
-            CollisionChanged?.Invoke();
-            return;
-        }
-        IsCollisionMode = false;
+        DraftBox = null;
+        SelectedBox = null;
+        _boxFrom = null;
+        CollisionChanged?.Invoke();
     }
 
     /// <summary>Walls (or frees) every cell of the selected area(s).</summary>
@@ -455,7 +457,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
                 for (var x = a.X; x <= a.Right; x++)
                     changed |= c.SetSolid(m, x, y, block);
         if (changed) Touch();
-        else _collisionUndo.Pop();
+        else DropCollisionUndo();
     }
 
     /// <summary>Quotes the selection as a collision request: the assistant edits the same collision file.</summary>
@@ -500,16 +502,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
     }
 
     [RelayCommand]
-    private void SetCollisionTool(string? tool)
-    {
-        if (Enum.TryParse<CollisionTool>(tool, out var t)) CollisionTool = t;
-    }
-
-    [RelayCommand]
     private void UndoCollision() => CollisionUndo();
-
-    [RelayCommand]
-    private void SetCollisionMode(string? mode) => IsCollisionMode = mode == "collision";
 
     [RelayCommand(CanExecute = nameof(IsCollisionDirty))]
     private void DiscardCollision() => ReloadCollision();

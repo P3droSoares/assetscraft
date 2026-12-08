@@ -199,7 +199,7 @@ public static class ConversationFiles
     /// <summary>
     /// Copies every file of a map version into the game. Files the previous send put in places this one does not use
     /// are removed (restoring what they replaced); files sent to the same place are overwritten, keeping the original
-    /// backup. Returns the destinations.
+    /// backup. Files Content.mgcb does not list are added to it (and taken out again with them). Returns the destinations.
     /// </summary>
     public static List<string> SendMapToGame(SpriteProject project, string versionPng, GameProject game)
     {
@@ -231,14 +231,30 @@ public static class ConversationFiles
             }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(source, dest, overwrite: true);
-            sent.Add(new SentFile(dest, source, backup, created));
+            sent.Add(new SentFile(dest, source, backup, created, old?.Registered ?? false));
         }
+        // new files (a tile layer added to the map) only reach the build when Content.mgcb lists them
+        var added = ContentPipeline.Register(game, sent.Select(s => s.Path));
+        sent = sent.Select(s => added.Any(a => PathEquals(a, s.Path)) ? s with { Registered = true } : s).ToList();
         project.SentFiles = sent;
         project.SentVersion = Path.GetFileName(versionPng);
         project.SentPath = sent.FirstOrDefault()?.Path;
         project.SentBackup = null;
         project.SentCreatedDir = null;
         return sent.Select(s => s.Path).ToList();
+    }
+
+    /// <summary>
+    /// Adds to Content.mgcb the sent files it does not list (sent before the app registered them, or the entry was
+    /// removed in the game since). True when the project changed and must be saved.
+    /// </summary>
+    public static bool RegisterSentFiles(SpriteProject project, GameProject game)
+    {
+        if (project.SentFiles.Count == 0 || !game.Exists) return false;
+        var added = ContentPipeline.Register(game, project.SentFiles.Where(f => File.Exists(f.Path)).Select(f => f.Path));
+        if (added.Count == 0) return false;
+        project.SentFiles = project.SentFiles.Select(f => added.Any(a => PathEquals(a, f.Path)) ? f with { Registered = true } : f).ToList();
+        return true;
     }
 
     /// <summary>Undoes a map send: every file goes, what it replaced comes back, empty folders it created are removed.</summary>
@@ -265,6 +281,7 @@ public static class ConversationFiles
         var full = Path.GetFullPath(f.Path);
         if (!full.StartsWith(root, StringComparison.Ordinal))
             throw new InvalidOperationException($"Recusado: {f.Path} está fora do projeto do jogo.");
+        if (f.Registered) ContentPipeline.Unregister(game, [full]);
         if (File.Exists(full)) File.Delete(full);
         if (f.Backup is { } backup && File.Exists(backup))
         {

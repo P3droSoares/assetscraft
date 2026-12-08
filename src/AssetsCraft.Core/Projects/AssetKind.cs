@@ -37,13 +37,13 @@ public static class AssetKinds
             "Tilemap MonoGame, CSV…), o tamanho do tile e a pasta onde os mapas ficam; (2) monte o tileset: reaproveite um " +
             "tileset do jogo (references/game-style/, via \"image\") ou desenhe os tiles num sprites/<nome>-tiles.sprite.json " +
             "(animação \"tiles\", bordas que encaixam) — rode `node tools/map.mjs tiles …` para ver os tiles numerados; " +
-            "(3) escreva maps/<nome>.map.json com legenda, camadas e operações e configure \"export\" para gerar o arquivo no " +
-            "MESMO formato e convenções dos mapas do jogo (mesmos caracteres de legenda, seções, cabeçalho de comentário), com " +
-            "\"dest\" relativo à pasta Content (ex.: \"maps/vila.txt\"); (4) rode `node tools/map.mjs render maps/<nome>.map.json` " +
-            "e confira o preview. O arquivo de mapa só diz o terreno de cada célula; o desenho das bordas sai do código do jogo. " +
-            "Se o seu desenho usa regras (rules.js), arte ou sprites que o jogo não tem, acrescente o export " +
-            "{\"format\": \"baked\", \"dest\": \"maps/baked/<nome>\"} (mapa assado: o chão desenhado em PNG) — sem ele o jogo " +
-            "continua com o desenho antigo. NUNCA rode `node tools/sprite.mjs render` nesta conversa: só o map.mjs gera versões. " +
+            "(3) escreva maps/<nome>.map.json com legenda, camadas e operações e exporte SEMPRE em XML com " +
+            "{\"format\": \"monogame-map\", \"file\": \"<nome>.xml\", \"dest\": \"maps/<nome>.xml\", \"sections\": […], \"extra\": {…}, " +
+            "\"collision\": {…}}: um <Map> com as seções de lógica (mesmos caracteres de legenda e nomes de seção dos mapas do " +
+            "jogo) e, por camada desenhada, um Tilemap XML do MonoGameLibrary (Tilemap.FromFile) sobre o PNG do tileset; " +
+            "(4) rode `node tools/map.mjs render maps/<nome>.map.json` e confira o preview. O jogo desenha exatamente os tiles " +
+            "do XML (igual ao preview); mapa novo precisa das entradas no Content.mgcb (avise o usuário: o XML com /copy e o " +
+            "tileset como textura). NUNCA rode `node tools/sprite.mjs render` nesta conversa: só o map.mjs gera versões. " +
             "Quando o usuário citar \"[mapa: …]\" no pedido, são coordenadas em tiles (x,y a partir do canto de cima à " +
             "esquerda) que ele selecionou no visualizador: mude só aquela área, a menos que ele peça mais. COLISÃO: a colisão de " +
             "cada mapa é UM arquivo, maps/<mapa>.collision.json nesta conversa (o app espelha no jogo sozinho ao fim do seu turno; " +
@@ -81,8 +81,8 @@ public static class AssetKinds
             "pede mecânicas, sistemas, telas, correções e ajustes; você implementa no código de verdade. Antes de mudar, leia " +
             "o código envolvido e siga a arquitetura, os nomes e o estilo que já existem; mudanças pequenas e focadas. Depois " +
             "de cada mudança rode `dotnet build` no projeto executável e corrija até compilar sem erros. NÃO rode `dotnet run` " +
-            "nem abra o jogo (trava a conversa): o usuário testa pelo botão “Abrir/Reabrir jogo” do app. Não faça git commit, " +
-            "push, reset, stash nem checkout, a menos que o usuário peça. Os assets (sprites, mapas, mapa assado) chegam em " +
+            "nem abra o jogo (trava a conversa): o usuário testa pelo botão “Executar” (F5) do app. Não faça git commit, " +
+            "push, reset, stash nem checkout, a menos que o usuário peça. Os assets (sprites, mapas em XML) chegam em " +
             "Content/ pelo Tecelume; use-os pelo caminho que o jogo já usa, sem mexer nos arquivos gerados. Se faltar arte, " +
             "diga qual asset criar na seção Assets. Anexos do usuário ficam fora do repositório, no caminho absoluto citado. " +
             "Responda em português, curto: o que mudou (arquivos), como testar no jogo e o que ficou pendente."),

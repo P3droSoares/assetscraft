@@ -232,9 +232,6 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenGameLog() => OpenTextAsFile("assetscraft-jogo.log", GameLog);
 
-    [RelayCommand]
-    private void OpenIntegrateLog() => OpenTextAsFile("assetscraft-integracao.log", IntegrateLog);
-
     private static void OpenTextAsFile(string name, string text)
     {
         if (string.IsNullOrEmpty(text)) return;
@@ -279,16 +276,28 @@ public sealed partial class MainWindowViewModel
         "  Ctrl+`            Terminal na pasta do jogo\n" +
         "  Ctrl+Q            Sair\n\n" +
         "Jogo\n" +
-        "  F5                Executar / reabrir o jogo\n" +
+        "  F5                Executar / reiniciar o jogo\n" +
         "  Shift+F5          Parar o jogo\n" +
         "  Ctrl+Shift+E      Enviar ao jogo\n\n" +
         "Claude\n" +
         "  Enter             Enviar mensagem\n" +
         "  Esc               Parar o Claude\n" +
         "  Ctrl+R            Atualizar arquivos\n\n" +
-        "Mapa (modo Pintar)\n" +
-        "  P                 Abrir a aba de pintura\n" +
-        "  B R F E I         Lápis, retângulo, balde, borracha, conta-gotas\n" +
-        "  Ctrl+Z            Desfazer pintura\n" +
-        "  Ctrl+S            Aplicar pintura";
+        "Mapa (como no Tiled; com o mouse sobre o mapa)\n" +
+        "  B T F P E         Carimbo, terreno, balde, forma, borracha\n" +
+        "  R W S             Seleção retangular, varinha mágica, mesmo tile\n" +
+        "  C                 Caixa de colisão (na vista Colisão)\n" +
+        "  D / X Y / Z       Aleatório / espelhar / girar o carimbo\n" +
+        "  Botão direito     Capturar área (carimbo) · pegar terreno\n" +
+        "  Ctrl+A / Ctrl+I   Selecionar tudo / inverter\n" +
+        "  Ctrl+C X V        Copiar, recortar, colar (Shift = no lugar)\n" +
+        "  1–9 / Ctrl+1–9    Carimbo rápido / guardar\n" +
+        "  H                 Destacar a camada atual\n" +
+        "  Ctrl+PgUp / PgDn  Camada de cima / de baixo\n" +
+        "  Ctrl+roda, + −    Zoom · Ctrl+0 real · Ctrl+/ ajustar\n" +
+        "  Roda / setas      Rolar · Shift+roda para o lado\n" +
+        "  Espaço+arrastar   Mover (ou botão do meio)\n" +
+        "  Ctrl+G            Grade · Alt+C copia a coordenada\n" +
+        "  Ctrl+Z / Ctrl+Y   Desfazer / refazer\n" +
+        "  Ctrl+S            Salvar o mapa (map.json, jogo e colisão)";
 }

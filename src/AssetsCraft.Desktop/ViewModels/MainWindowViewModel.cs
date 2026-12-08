@@ -34,6 +34,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly SessionManager _sessions;
     private readonly AssetsCraftOptions _options;
     private readonly Dictionary<string, ProjectViewModel> _cache = [];
+
+    /// <summary>Open conversations with map edits not saved yet (Ctrl+S): asked about before the app closes.</summary>
+    public IReadOnlyList<ProjectViewModel> UnsavedMaps() => _cache.Values.Where(c => c.IsMapModified).ToList();
     private readonly Dictionary<AssetItem, AssetViewModel> _assetCache = [];
     private readonly List<AssetItem> _allAssets = [];
 
@@ -214,7 +217,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         RefreshAssets();
         ResetRunnerView();
-        ResetIntegrationView();
         StopGameCommand.NotifyCanExecuteChanged();
     }
 

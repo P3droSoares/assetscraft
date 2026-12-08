@@ -10,6 +10,9 @@ public sealed class SpriteProject
     /// <summary>Every Claude Code session id used by this project (needed to clean up on delete).</summary>
     public List<string> SessionIds { get; set; } = [];
 
+    /// <summary>Context tokens the current session read in its last model call (0 = new session).</summary>
+    public int ContextTokens { get; set; }
+
     /// <summary>True while the name is the automatic placeholder/generated title (user never renamed it).</summary>
     public bool AutoName { get; set; }
 
@@ -50,6 +53,9 @@ public sealed class SpriteProject
 
     /// <summary>Maps send several files (map file, tileset…): one entry each. Empty for sprites, tiles and animations.</summary>
     public List<SentFile> SentFiles { get; set; } = [];
+
+    /// <summary>"Enviar sozinho": every new version goes to the game as soon as it exists (no confirmation).</summary>
+    public bool AutoSend { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
 
@@ -103,7 +109,8 @@ public sealed class GameSpriteTarget
 /// <param name="Source">File of the version it came from (to tell whether it was edited in the game since).</param>
 /// <param name="Backup">Copy of the file it replaced, restored by "Remover do jogo".</param>
 /// <param name="CreatedDir">Topmost folder the send had to create (removed again if left empty).</param>
-public sealed record SentFile(string Path, string Source, string? Backup, string? CreatedDir);
+/// <param name="Registered">The app added its entry to Content.mgcb (removed again with the file).</param>
+public sealed record SentFile(string Path, string Source, string? Backup, string? CreatedDir, bool Registered = false);
 
 public sealed class AssetsCraftOptions
 {

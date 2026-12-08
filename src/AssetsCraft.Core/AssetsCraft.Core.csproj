@@ -10,9 +10,4 @@
     <PackageReference Include="Microsoft.Extensions.Options" Version="9.0.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- guide used by "Integrar mapa assado" (GameIntegrator) -->
-    <EmbeddedResource Include="..\..\docs\mapa-assado.md" LogicalName="AssetsCraft.mapa-assado.md" />
-  </ItemGroup>
-
 </Project>

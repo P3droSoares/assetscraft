@@ -67,13 +67,15 @@ public sealed partial class ProjectViewModel
         });
     }
 
-    /// <summary>"Pintar com este": paint mode on the cell's layer, with what is on that cell as the brush.</summary>
+    /// <summary>"Pintar com este": the cell's layer, with what is on that cell as the stamp (Carimbo in hand).</summary>
     public void PaintWith(int x, int y)
     {
-        if (CellInfo(x, y) is not { } info) return;
-        IsPainting = true;
+        if (CellInfo(x, y) is not { } info || !PaintLayerNames.Contains(info.Layer)) return;
+        if (!IsNormalView && !IsReliefView) MapViewMode = MapViewMode.Normal;
         PaintLayer = info.Layer;
-        PaintPick(x, y);
+        if (PaintLayerDoc is null) return;
+        var stamp = ReadStamp(new MapArea(x, y, 1, 1));
+        if (stamp.Cells().Any()) SetStamp(stamp);
     }
 
     /// <summary>Selects just this cell (unless it is already inside the selection), then quotes the selection.</summary>

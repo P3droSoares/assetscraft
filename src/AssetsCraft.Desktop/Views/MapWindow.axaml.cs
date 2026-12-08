@@ -32,7 +32,7 @@ public partial class MapWindow : Window
     }
 
     private void UpdateZoom() =>
-        ZoomText.Text = Canvas.Zoom > 0 ? $"{Canvas.Zoom * 100:0}%" : "ajustado";
+        ZoomText.Text = Canvas.Zoom > 0 ? ProjectViewModel.ZoomLabel(Canvas.Zoom) : "ajustado";
 
     private void OnUseSelection(object? sender, RoutedEventArgs e)
     {
@@ -40,33 +40,19 @@ public partial class MapWindow : Window
         Close();
     }
 
+    /// <summary>The map keys (tools, zoom, grid) are the canvas's; Ctrl+S saves; Esc that nothing else wanted closes the window.</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
-        var current = Canvas.Zoom > 0 ? Canvas.Zoom : Canvas.EffectiveZoom;
-        switch (e.Key)
+        if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control && _vm is not null)
         {
-            case Key.Escape:
-                if (_vm?.MapSelection is not null) _vm.MapSelection = null;
-                else Close();
-                break;
-            case Key.G:
-                if (_vm is not null) _vm.MapShowGrid = !_vm.MapShowGrid;
-                break;
-            case Key.D0 or Key.NumPad0:
-                Canvas.Zoom = 0;
-                break;
-            case Key.OemPlus or Key.Add:
-                Canvas.Zoom = MapCanvas.ZoomSteps.FirstOrDefault(z => z > current + 1e-6, MapCanvas.ZoomSteps[^1]);
-                break;
-            case Key.OemMinus or Key.Subtract:
-                Canvas.Zoom = MapCanvas.ZoomSteps.LastOrDefault(z => z < current - 1e-6, MapCanvas.ZoomSteps[0]);
-                break;
-            default:
-                return;
+            _vm.SaveMapCommand.Execute(null);
+            e.Handled = true;
+            return;
         }
-        UpdateZoom();
+        if (e.Key != Key.Escape) return;
+        Close();
         e.Handled = true;
     }
 }
