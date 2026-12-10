@@ -6,6 +6,14 @@ All notable changes to AssetsCraft are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Maps live in the game repository.** A map conversation mirrors its source into `<game>/Tecelume/mapas/<nome>/`:
+  maps/ (map.json, rules, collision, imported grids), assets/ (object atlases, cliff art), sprites/, scripts/, the
+  user's references and NOTAS.md, plus `conversa.json` (name, options, map source and sent files relative to the game).
+  Every new version, save and collision change is copied there. When the conversation opens, it first takes what is
+  newer in that folder (git pull from another machine) and renders it again. Opening a library map with no local
+  conversation rebuilds it from that folder instead of asking Claude to import it. Renders (out/), node_modules and
+  the copies of the game's own files (references/game-*) are not mirrored. In both directions a file is copied only
+  when its bytes differ and it is the newer one, and a map source about to be replaced goes to maps/.historico first.
 - **Map tools work like Tiled** (behavior reimplemented from Tiled's documented behavior; no Tiled code). Tool box:
   Carimbo (B), Terreno (T), Balde (F), Forma (P), Borracha (E), Seleção retangular (R), Varinha mágica (W),
   Selecionar mesmo tile (S), plus Caixa de colisão (C) on Colisão; pressing the key of the tool in hand goes back to the

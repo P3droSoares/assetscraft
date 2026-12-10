@@ -54,6 +54,10 @@ public sealed class SpriteProject
     /// <summary>Maps send several files (map file, tileset…): one entry each. Empty for sprites, tiles and animations.</summary>
     public List<SentFile> SentFiles { get; set; } = [];
 
+    /// <summary>Map conversations: folder in the game repository that keeps the map's source (relative to the game,
+    /// "Tecelume/mapas/capitulo1"), see <see cref="GameMapFolder"/>. Null until the first save there.</summary>
+    public string? GameFolder { get; set; }
+
     /// <summary>"Enviar sozinho": every new version goes to the game as soon as it exists (no confirmation).</summary>
     public bool AutoSend { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;

@@ -771,6 +771,47 @@ public sealed class ProjectSession : IAsyncDisposable
         return dest;
     }
 
+    private readonly SemaphoreSlim _gameFolderLock = new(1, 1);
+
+    /// <summary>Mirrors the map's source into the game repository (<see cref="GameMapFolder"/>). Never throws.</summary>
+    public async Task<int> SaveToGameFolderAsync(GameProject game, string? mapSource)
+    {
+        if (!IsMap) return 0;
+        await _gameFolderLock.WaitAsync();
+        try
+        {
+            var before = Project.GameFolder;
+            var n = await Task.Run(() => GameMapFolder.Save(Project, game, mapSource));
+            if (before != Project.GameFolder) _store.Save(Project);
+            return n;
+        }
+        catch (Exception) { return 0; }
+        finally { _gameFolderLock.Release(); }
+    }
+
+    /// <summary>Takes what changed in the game repository's copy of the map (git pull on another machine). Never throws.</summary>
+    public async Task<int> RestoreFromGameFolderAsync(GameProject game, bool adopt = false)
+    {
+        if (!IsMap) return 0;
+        await _gameFolderLock.WaitAsync();
+        try
+        {
+            var n = await Task.Run(() => GameMapFolder.Restore(Project, game, adopt));
+            _store.Save(Project);
+            return n;
+        }
+        catch (Exception) { return 0; }
+        finally { _gameFolderLock.Release(); }
+    }
+
+    /// <summary>The restored map was rendered again: the game files count as sent from that version.</summary>
+    public void AdoptRenderedVersion(string versionPng)
+    {
+        if (!IsMap || Project.SentFiles.Count == 0) return;
+        GameMapFolder.AdoptVersion(Project, versionPng);
+        _store.Save(Project);
+    }
+
     /// <summary>The map files sent earlier are all in the game's Content.mgcb (added if not), so the build carries them.</summary>
     public void RegisterSentContent(GameProject game)
     {

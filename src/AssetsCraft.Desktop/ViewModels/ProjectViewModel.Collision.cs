@@ -290,6 +290,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
             else snapshot.Save(game, m);
         }
         if (work.Length > 0) _collisionWorkStamp = File.GetLastWriteTimeUtc(work);
+        QueueGameFolderSave();
     }
 
     /// <summary>

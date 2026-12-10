@@ -98,6 +98,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         Sync();
         RefreshFiles();
         SelectedSprite = Sprites.FirstOrDefault();
+        if (IsMap) _ = RestoreFromGameFolderAsync(); // another machine may have saved the map in the game (git)
     }
 
     public SpriteProject Project => _session.Project;
@@ -752,6 +753,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         if (Sprites.Count > 0 && !IsAnimation && !_session.HasMilestone(Milestones.Refine))
             _session.AddMilestone(Milestones.Refine, $"Refinar · {Sprites[^1].Name} pronta");
         _flow?.OnFilesChanged();
+        QueueGameFolderSave(); // the map's source also lives in the game repository
     }
 
     [RelayCommand]

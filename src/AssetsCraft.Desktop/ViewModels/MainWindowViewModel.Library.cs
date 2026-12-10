@@ -100,6 +100,21 @@ public sealed partial class MainWindowViewModel
         if (ActiveGame is not { } game) return;
         try
         {
+            // saved in the game repository by Tecelume (here or on another machine): the conversation comes back from it
+            if (await Task.Run(() => GameMapFolder.Find(game, entry.Key)) is { } folder)
+            {
+                var restored = await Task.Run(() =>
+                {
+                    var p = _store.CreateForLibrary(game.Id, AssetKind.Map, entry.Name, entry.Key,
+                        p => p.GameFolder = Path.GetRelativePath(game.Path, folder).Replace('\\', '/'));
+                    GameMapFolder.Restore(p, game, adopt: true);
+                    _store.Save(p);
+                    return p;
+                });
+                AddNewAsset(restored).RefreshState();
+                InstallInBackground(restored); // the view renders the restored map once the dependencies are ready
+                return;
+            }
             var project = await Task.Run(() => _store.CreateForLibrary(game.Id, AssetKind.Map, entry.Name, entry.Key));
             var asset = AddNewAsset(project);
             InstallInBackground(project);
