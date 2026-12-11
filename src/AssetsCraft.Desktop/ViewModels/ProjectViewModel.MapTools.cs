@@ -67,11 +67,15 @@ public sealed partial class ProjectViewModel : IReliefView
     {
         MapTool.Stamp => $"Carimbo: pinta {InkText} · Shift+clique linha · Ctrl+Shift elipse" +
                          (IsCollisionView ? " · botão direito pega a forma" : " · arraste com o botão direito para capturar (Shift recorta)"),
+        MapTool.RoundBrush => $"Pincel: pinta {InkText} num círculo de {BrushDiameter} células · [ e ] mudam o diâmetro" +
+                              (IsCollisionView ? " · botão direito pega a forma" : " · botão direito arrasta para capturar"),
         MapTool.Terrain => $"Terreno: pinta {InkText} · Shift linha · Alt espelha · botão direito pega",
         MapTool.Bucket => $"Balde: preenche a região ligada com {InkText} (arraste para somar tipos) · Shift preenche a seleção ou a camada",
         MapTool.Shape => $"Forma: arraste um {(ShapeCircle ? "círculo" : "retângulo")} de {InkText} · Shift quadrado · Alt do centro",
         MapTool.Eraser => (IsCollisionView ? "Borracha: libera a passagem" : $"Borracha: esvazia a célula em {PaintLayer} · Shift todas as camadas") +
                           " · botão direito arrasta uma área",
+        MapTool.Eyedropper => (IsCollisionView ? "Conta-gotas: clique pega a forma da colisão" : IsReliefView ? "Conta-gotas: clique pega o nível"
+                                : "Conta-gotas: clique pega o tile da célula (camada atual ou a visível de cima)") + " e volta à ferramenta de pintar",
         MapTool.RectSelect => "Seleção retangular: arraste · Shift soma · Ctrl tira · Ctrl+Shift cruza · clique limpa",
         MapTool.MagicWand => "Varinha mágica: a região ligada igual à célula · Shift soma · Ctrl tira · Ctrl+Shift cruza",
         MapTool.SameTile => "Mesmo tile: todas as células iguais da camada · Shift soma · Ctrl tira · Ctrl+Shift cruza",

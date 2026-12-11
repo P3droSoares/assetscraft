@@ -101,6 +101,16 @@
         </Button>
       </StackPanel>
 
+      <!-- Pincel: the diameter of the round brush -->
+      <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsRoundBrushTool}">
+        <TextBlock Classes="faint" FontSize="11" Text="Diâmetro" VerticalAlignment="Center" />
+        <Button Classes="ms" Content="−" Command="{Binding StepBrushDiameterCommand}" CommandParameter="-1" ToolTip.Tip="Menor ([)" />
+        <Slider Width="110" Minimum="1" Maximum="64" SmallChange="1" LargeChange="4" IsSnapToTickEnabled="True" TickFrequency="1"
+                Value="{Binding BrushDiameterValue}" VerticalAlignment="Center" ToolTip.Tip="Diâmetro do pincel, em células" />
+        <Button Classes="ms" Content="+" Command="{Binding StepBrushDiameterCommand}" CommandParameter="1" ToolTip.Tip="Maior (])" />
+        <TextBlock FontSize="12" MinWidth="22" Text="{Binding BrushDiameter}" VerticalAlignment="Center" />
+      </StackPanel>
+
       <!-- Forma: rectangle or circle -->
       <Border Classes="seg" IsVisible="{Binding IsShapeFillTool}">
         <StackPanel Orientation="Horizontal">

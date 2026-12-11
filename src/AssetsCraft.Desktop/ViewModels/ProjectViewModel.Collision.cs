@@ -87,7 +87,7 @@ public sealed partial class ProjectViewModel : ICollisionEditor
         SelectedCollisionInk = ink;
         if (MapViewMode != MapViewMode.Collision) MapViewMode = MapViewMode.Collision;
         // as picking a tile in Tiled: a tool that paints takes it
-        if (MapTool is not (MapTool.Stamp or MapTool.Terrain or MapTool.Bucket or MapTool.Shape)) MapTool = MapTool.Stamp;
+        if (MapTool is not (MapTool.Stamp or MapTool.RoundBrush or MapTool.Terrain or MapTool.Bucket or MapTool.Shape)) MapTool = MapTool.Stamp;
     }
 
     public bool IsBoxTool => MapTool == MapTool.CollisionBox;

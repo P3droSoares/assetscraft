@@ -78,6 +78,27 @@ public static class MapCells
     }
 
     /// <summary>The filled ellipse inscribed in the rectangle (cells whose center falls inside it).</summary>
+    /// <summary>
+    /// A round brush of <paramref name="diameter"/> cells on <paramref name="center"/> (even sizes lean up-left):
+    /// 1 one cell, 2 a 2×2 block, 3 a plus, 5 and up a disk. A cell counts when its center is inside the circle,
+    /// shrunk by half a cell's margin so the small sizes come out round and not square.
+    /// </summary>
+    public static List<(int X, int Y)> Disk((int X, int Y) center, int diameter)
+    {
+        var d = Math.Max(1, diameter);
+        var r = d / 2.0;
+        var limit = r * r - r / 2 + 1e-9;
+        int ox = center.X - (d - 1) / 2, oy = center.Y - (d - 1) / 2;
+        var cells = new List<(int, int)>(d * d);
+        for (var j = 0; j < d; j++)
+            for (var i = 0; i < d; i++)
+            {
+                double dx = i + 0.5 - r, dy = j + 0.5 - r;
+                if (dx * dx + dy * dy <= limit) cells.Add((ox + i, oy + j));
+            }
+        return cells;
+    }
+
     public static List<(int X, int Y)> EllipseFilled(MapArea r)
     {
         var cells = new List<(int, int)>();

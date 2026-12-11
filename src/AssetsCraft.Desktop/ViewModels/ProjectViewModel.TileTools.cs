@@ -5,8 +5,11 @@ using AssetsCraft.Core.Maps;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-/// <summary>The map tools, as in Tiled: same order, same keys (B T F P E R W S); the collision box (C) is ours.</summary>
-public enum MapTool { Stamp, Terrain, Bucket, Shape, Eraser, RectSelect, MagicWand, SameTile, CollisionBox }
+/// <summary>
+/// The map tools, as in Tiled: same order, same keys (B T F P E R W S); the round brush (N), the eyedropper (I) and the
+/// collision box (C) are ours. (RoundBrush, not Brush: "Brush" is an old name of the stamp in SetMapTool.)
+/// </summary>
+public enum MapTool { Stamp, RoundBrush, Terrain, Bucket, Shape, Eraser, Eyedropper, RectSelect, MagicWand, SameTile, CollisionBox }
 
 /// <summary>How a selection tool combines what it picks with what is selected (Shift add, Ctrl subtract, both intersect).</summary>
 public enum SelectionMode { Replace, Add, Subtract, Intersect }
@@ -38,32 +41,34 @@ public sealed partial class ProjectViewModel
     // ------------------------------------------------------------------ the tool
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStampTool), nameof(IsTerrainTool), nameof(IsBucketTool), nameof(IsShapeFillTool),
-        nameof(IsEraserTool), nameof(IsRectSelectTool), nameof(IsMagicWandTool), nameof(IsSameTileTool), nameof(IsCollisionBoxTool),
+    [NotifyPropertyChangedFor(nameof(IsStampTool), nameof(IsRoundBrushTool), nameof(IsTerrainTool), nameof(IsBucketTool), nameof(IsShapeFillTool),
+        nameof(IsEraserTool), nameof(IsEyedropperTool), nameof(IsRectSelectTool), nameof(IsMagicWandTool), nameof(IsSameTileTool), nameof(IsCollisionBoxTool),
         nameof(IsSelectionTool), nameof(UsesStampActions), nameof(ShowStampActions), nameof(MapToolName), nameof(MapToolHint), nameof(MapHoverText))]
     private MapTool _mapTool = MapTool.Stamp;
 
     private MapTool _previousTool = MapTool.Stamp;
 
     public bool IsStampTool => MapTool == MapTool.Stamp;
+    public bool IsRoundBrushTool => MapTool == MapTool.RoundBrush;
     public bool IsTerrainTool => MapTool == MapTool.Terrain;
     public bool IsBucketTool => MapTool == MapTool.Bucket;
     public bool IsShapeFillTool => MapTool == MapTool.Shape;
     public bool IsEraserTool => MapTool == MapTool.Eraser;
+    public bool IsEyedropperTool => MapTool == MapTool.Eyedropper;
     public bool IsRectSelectTool => MapTool == MapTool.RectSelect;
     public bool IsMagicWandTool => MapTool == MapTool.MagicWand;
     public bool IsSameTileTool => MapTool == MapTool.SameTile;
     public bool IsCollisionBoxTool => MapTool == MapTool.CollisionBox;
     public bool IsSelectionTool => MapTool is MapTool.RectSelect or MapTool.MagicWand or MapTool.SameTile;
-    /// <summary>Carimbo, Balde and Forma share the stamp, its random/terrain modes, flip and rotate.</summary>
-    public bool UsesStampActions => MapTool is MapTool.Stamp or MapTool.Bucket or MapTool.Shape;
+    /// <summary>Carimbo, Pincel, Balde and Forma share the stamp, its random/terrain modes, flip and rotate.</summary>
+    public bool UsesStampActions => MapTool is MapTool.Stamp or MapTool.RoundBrush or MapTool.Bucket or MapTool.Shape;
     /// <summary>The stamp options on the bar (not on Colisão, where the stamp tools paint the ink).</summary>
     public bool ShowStampActions => UsesStampActions && !IsCollisionView;
 
     public string MapToolName => MapTool switch
     {
-        MapTool.Stamp => "Carimbo", MapTool.Terrain => "Terreno", MapTool.Bucket => "Balde", MapTool.Shape => "Forma",
-        MapTool.Eraser => "Borracha", MapTool.RectSelect => "Seleção retangular", MapTool.MagicWand => "Varinha mágica",
+        MapTool.Stamp => "Carimbo", MapTool.RoundBrush => "Pincel", MapTool.Terrain => "Terreno", MapTool.Bucket => "Balde", MapTool.Shape => "Forma",
+        MapTool.Eraser => "Borracha", MapTool.Eyedropper => "Conta-gotas", MapTool.RectSelect => "Seleção retangular", MapTool.MagicWand => "Varinha mágica",
         MapTool.SameTile => "Selecionar mesmo tile", _ => "Caixa de colisão",
     };
 
@@ -203,6 +208,29 @@ public sealed partial class ProjectViewModel
         NotifyHand();
         RefreshBrush();
     }
+
+    public const int MaxBrushDiameter = 64;
+
+    /// <summary>Pincel: the diameter of the round brush, in cells (1–64; [ and ] change it).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BrushDiameterValue), nameof(MapToolHint))]
+    private int _brushDiameter = 3;
+
+    /// <summary>The diameter for the slider (a double).</summary>
+    public double BrushDiameterValue
+    {
+        get => BrushDiameter;
+        set => BrushDiameter = (int)Math.Round(value);
+    }
+
+    partial void OnBrushDiameterChanged(int value)
+    {
+        var clamped = Math.Clamp(value, 1, MaxBrushDiameter);
+        if (clamped != value) { BrushDiameter = clamped; return; }
+        RefreshBrush();
+    }
+
+    [RelayCommand] private void StepBrushDiameter(string? delta) => BrushDiameter += int.TryParse(delta, out var d) ? d : 0;
 
     [RelayCommand] private void SetShapeKind(string? kind) => ShapeCircle = kind == "circle";
     [RelayCommand] private void ToggleRandomMode() => RandomMode = !RandomMode;
@@ -461,6 +489,14 @@ public sealed partial class ProjectViewModel
                 CommitStrokePreview();
                 return true;
 
+            case MapTool.RoundBrush:
+                if (!BeginWrite()) return true;
+                _leftDown = true;
+                Put(_brushWrites);
+                _lastPaintCell = p.Cell;
+                CommitStrokePreview();
+                return true;
+
             case MapTool.Terrain:
                 if (!IsCollisionView && TerrainChar is null) { PaintStatus = "Escolha um material na paleta."; PaintFailed = true; return true; }
                 if (shift && _terrainLast is null)
@@ -483,6 +519,10 @@ public sealed partial class ProjectViewModel
                 EraseCells([p.Cell], allLayers: shift);
                 _lastPaintCell = p.Cell;
                 CommitStrokePreview();
+                return true;
+
+            case MapTool.Eyedropper:
+                EyedropAt(p.X, p.Y);
                 return true;
 
             case MapTool.Bucket:
@@ -566,7 +606,7 @@ public sealed partial class ProjectViewModel
                 }
                 _lineFirstPress = false;
                 break;
-            case MapTool.Stamp or MapTool.Terrain or MapTool.Eraser:
+            case MapTool.Stamp or MapTool.RoundBrush or MapTool.Terrain or MapTool.Eraser:
                 EndWrite();
                 break;
             case MapTool.Bucket:
@@ -639,6 +679,16 @@ public sealed partial class ProjectViewModel
                 _lastPaintCell = cell;
                 CommitStrokePreview();
                 break;
+            case MapTool.RoundBrush when _lastPaintCell is { } last:
+                // the disk swept along the way (fast moves leave no gaps)
+                var swept = new HashSet<(int X, int Y)>();
+                foreach (var c in MapCells.Line(last, cell).Skip(1)) swept.UnionWith(MapCells.Disk(c, BrushDiameter));
+                var strokeWrites = new Dictionary<(int, int), StampCell>();
+                FillWith(strokeWrites, swept, anchor: (0, 0));
+                Put(strokeWrites);
+                _lastPaintCell = cell;
+                CommitStrokePreview();
+                break;
             case MapTool.Terrain when _lastPaintCell is { } last:
                 var path = new Dictionary<(int, int), StampCell>();
                 foreach (var c in MapCells.ManhattanLine(last, cell).Skip(1)) PlaceTerrain(path, c);
@@ -702,6 +752,12 @@ public sealed partial class ProjectViewModel
                     if (_brushWrites.Count == 0) cells.Add(cell);
                     break;
 
+                case MapTool.RoundBrush:
+                    FillWith(_brushWrites, MapCells.Disk(cell, BrushDiameter), anchor: (0, 0));
+                    if (_brushWrites.Count == 0) cells.Add(cell);
+                    status = $"Pincel (diâmetro: {BrushDiameter})";
+                    break;
+
                 case MapTool.Terrain:
                     if (shift && _terrainLast is { } last && !_leftDown)
                     {
@@ -731,6 +787,11 @@ public sealed partial class ProjectViewModel
                 case MapTool.Eraser:
                     cells.Add(cell);
                     if (shift) status = "Apagar em todas as camadas";
+                    break;
+
+                case MapTool.Eyedropper:
+                    cells.Add(cell);
+                    status = EyedropText(cell.X, cell.Y);
                     break;
 
                 case MapTool.RectSelect:
@@ -826,8 +887,12 @@ public sealed partial class ProjectViewModel
         if ((_mods & KeyModifiers.Alt) != 0 && Map is { } m) into[(m.Width - 1 - cell.X, m.Height - 1 - cell.Y)] = value;
     }
 
-    /// <summary>What the fill tools put in these cells: the stamp repeated from the top-left of the area, random cells, or the terrain.</summary>
-    private void FillWith(Dictionary<(int, int), StampCell> into, IReadOnlyCollection<(int X, int Y)> region)
+    /// <summary>
+    /// What the fill tools put in these cells: the stamp repeated from the top-left of the area (or from
+    /// <paramref name="anchor"/>: the Pincel keeps it on the map's corner, so a multi-tile stamp lines up between
+    /// strokes), random cells, or the terrain.
+    /// </summary>
+    private void FillWith(Dictionary<(int, int), StampCell> into, IReadOnlyCollection<(int X, int Y)> region, (int X, int Y)? anchor = null)
     {
         if (region.Count == 0) return;
         if (IsCollisionView)
@@ -846,9 +911,14 @@ public sealed partial class ProjectViewModel
             foreach (var c in region) if (s.Random(_rng) is { } r) into[c] = r;
             return;
         }
-        var b = MapCells.Bounds(region);
+        if (anchor is not { } a)
+        {
+            var b = MapCells.Bounds(region);
+            a = (b.X, b.Y);
+        }
+        var (ax, ay) = a;
         foreach (var (x, y) in region)
-            if (s.PatternAt(x, y, b.X, b.Y) is { } v) into[(x, y)] = v;
+            if (s.PatternAt(x, y, ax, ay) is { } v) into[(x, y)] = v;
     }
 
     // ------------------------------------------------------------------ regions (Balde, Varinha, Mesmo tile)
@@ -1085,10 +1155,10 @@ public sealed partial class ProjectViewModel
     }
 
     /// <summary>The cells of the paint layer in the area (both the char and the tile drawn), as a stamp trimmed to what is not empty.</summary>
-    private PaintStamp ReadStamp(MapArea area, Func<(int X, int Y), bool>? keep = null)
+    private PaintStamp ReadStamp(MapArea area, Func<(int X, int Y), bool>? keep = null, MapLayer? from = null)
     {
         var m = Map!;
-        var layer = PaintLayerDoc!;
+        var layer = from ?? PaintLayerDoc!;
         var cells = new StampCell?[area.W * area.H];
         for (var y = 0; y < area.H; y++)
             for (var x = 0; x < area.W; x++)
@@ -1132,7 +1202,7 @@ public sealed partial class ProjectViewModel
         }
         var tool = MapTool;
         SetStamp(stamp);
-        MapTool = tool is MapTool.Bucket or MapTool.Shape ? tool : MapTool.Stamp;
+        MapTool = tool is MapTool.RoundBrush or MapTool.Bucket or MapTool.Shape ? tool : MapTool.Stamp;
     }
 
     private void EraseArea(MapArea area, bool allLayers)
@@ -1168,6 +1238,73 @@ public sealed partial class ProjectViewModel
         if (Map is not { } m || Collision is not { } c || !m.IsInside(x, y)) return;
         var shape = c.ShapeOf(m, x, y);
         SelectedCollisionInk = CollisionInks.FirstOrDefault(i => i.Shape == shape) ?? SelectedCollisionInk;
+    }
+
+    /// <summary>
+    /// Conta-gotas: what a click at (x, y) would take. The paint layer's cell, or (empty there) the top visible layer
+    /// with something on the cell; null when there is nothing to take.
+    /// </summary>
+    private (MapLayer Layer, PaintStamp Stamp)? EyedropTarget(int x, int y)
+    {
+        if (Map is not { } m || !m.IsInside(x, y) || PaintLayerDoc is not { } current) return null;
+        var one = new MapArea(x, y, 1, 1);
+        if (IsLayerVisible(current) && ReadStamp(one, from: current) is { } here && here.Cells().Any()) return (current, here);
+        if (m.TopLayerAt(x, y, IsLayerVisible) is { } top && top != current && !IsCollisionLayerName(top.Name) && PaintLayerNames.Contains(top.Name)
+            && ReadStamp(one, from: top) is { } below && below.Cells().Any())
+            return (top, below);
+        return null;
+    }
+
+    /// <summary>The status line over a cell with the Conta-gotas: what a click takes.</summary>
+    private string EyedropText(int x, int y)
+    {
+        if (IsCollisionView) return "Pegar a forma da colisão";
+        if (IsReliefView) return "Pegar o nível de relevo";
+        if (EyedropTarget(x, y) is not { } t) return "Conta-gotas: célula vazia";
+        var text = t.Stamp[0, 0] is { } c ? CellText(c) : "";
+        return $"Pegar: {text}" + (t.Layer != PaintLayerDoc ? $" (camada {t.Layer.Name})" : "");
+    }
+
+    /// <summary>
+    /// Conta-gotas, click: the cell becomes what the tools paint (the stamp, or the material when Terreno was in hand),
+    /// the tileset marks its tile and the painting tool used before comes back. Colisão takes the shape; Relevo the level.
+    /// </summary>
+    private void EyedropAt(int x, int y)
+    {
+        var back = _previousTool is MapTool.Stamp or MapTool.RoundBrush or MapTool.Terrain or MapTool.Bucket or MapTool.Shape
+            ? _previousTool : MapTool.Stamp;
+        if (IsCollisionView)
+        {
+            PickInkAt(x, y);
+            MapTool = back == MapTool.Terrain ? MapTool.Stamp : back;
+            return;
+        }
+        if (IsReliefView)
+        {
+            PickTerrainAt(x, y);
+            MapTool = back;
+            return;
+        }
+        if (EyedropTarget(x, y) is not { } t)
+        {
+            PaintStatus = "Conta-gotas: nada nessa célula.";
+            PaintFailed = true;
+            return;
+        }
+        if (t.Layer != PaintLayerDoc) PaintLayer = t.Layer.Name;
+        if (back == MapTool.Terrain && !t.Layer.Raw)
+        {
+            PickTerrainAt(x, y);
+            MapTool = MapTool.Terrain;
+        }
+        else
+        {
+            SetStamp(t.Stamp);
+            MapTool = back == MapTool.Terrain ? MapTool.Stamp : back;
+        }
+        if (t.Stamp[0, 0] is { Tile: { } tile } && tile >= 0) SelectedTile = tile;
+        PaintStatus = $"Pego: {(t.Stamp[0, 0] is { } c ? CellText(c) : "")} · camada {t.Layer.Name}";
+        PaintFailed = false;
     }
 
     // ------------------------------------------------------------------ writing (map layer or collision)
@@ -1350,8 +1487,8 @@ public sealed partial class ProjectViewModel
         {
             MapTool? pick = key switch
             {
-                Key.B => MapTool.Stamp, Key.T => MapTool.Terrain, Key.F => MapTool.Bucket, Key.P => MapTool.Shape,
-                Key.E => MapTool.Eraser, Key.R => MapTool.RectSelect, Key.W => MapTool.MagicWand, Key.S => MapTool.SameTile,
+                Key.B => MapTool.Stamp, Key.N => MapTool.RoundBrush, Key.T => MapTool.Terrain, Key.F => MapTool.Bucket, Key.P => MapTool.Shape,
+                Key.E => MapTool.Eraser, Key.I => MapTool.Eyedropper, Key.R => MapTool.RectSelect, Key.W => MapTool.MagicWand, Key.S => MapTool.SameTile,
                 Key.C when IsCollisionView => MapTool.CollisionBox,
                 _ => null,
             };
@@ -1362,6 +1499,15 @@ public sealed partial class ProjectViewModel
                 if (IsCollisionView && i < CollisionInks.Count) { PickCollisionInk(CollisionInks[i]); return true; }
                 if (_quickStamps[i] is { } quick) { SetStamp(quick); return true; }
                 return false;
+            }
+        }
+        // Pincel: [ and ] (or , and .) shrink and grow the brush
+        if (IsRoundBrushTool && !shift)
+        {
+            switch (key)
+            {
+                case Key.OemOpenBrackets or Key.OemComma: BrushDiameter--; return true;
+                case Key.OemCloseBrackets or Key.OemPeriod: BrushDiameter++; return true;
             }
         }
         // the stamp actions work while a stamp tool is in hand
