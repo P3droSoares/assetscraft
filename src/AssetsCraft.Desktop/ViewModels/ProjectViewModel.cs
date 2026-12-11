@@ -97,9 +97,16 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         _ = RefreshGameStyleAsync();
         Sync();
         RefreshFiles();
-        SelectedSprite = Sprites.FirstOrDefault();
+        SelectedSprite = VersionToOpen();
         if (IsMap) _ = RestoreFromGameFolderAsync(); // another machine may have saved the map in the game (git)
     }
+
+    /// <summary>
+    /// The version to open on: a map shows the one the game has, so the editor and the game draw the same; any other
+    /// asset (and a map never sent) opens on the newest.
+    /// </summary>
+    private MediaFile? VersionToOpen() =>
+        (IsMap ? Sprites.FirstOrDefault(v => v.IsSent) : null) ?? Sprites.FirstOrDefault();
 
     public SpriteProject Project => _session.Project;
 
@@ -746,7 +753,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(FilesCount));
         OnPropertyChanged(nameof(StepTitle));
         _ = Item.RefreshSizeAsync();
-        var selected = Sprites.FirstOrDefault(v => v.FullPath == keep) ?? Sprites.FirstOrDefault();
+        var selected = Sprites.FirstOrDefault(v => v.FullPath == keep) ?? VersionToOpen();
         if (selected == SelectedSprite) LoadSheet(); // same version: metadata/GIFs may have changed
         else SelectedSprite = selected;
         // first version ready: the asset moves from Descrever to Refinar (animations start from a base, no Refinar)
