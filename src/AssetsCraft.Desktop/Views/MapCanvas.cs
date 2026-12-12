@@ -931,7 +931,7 @@ public sealed class MapCanvas : Control
             // a notch steps through the levels; a touchpad's small deltas zoom smoothly
             var next = Math.Abs(d) >= 1 ? StepZoom(current, d > 0 ? 1 : -1)
                 : d > 0 ? current * (1 + 0.3 * Math.Abs(d)) : current / (1 + 0.3 * Math.Abs(d));
-            SetZoomAt(e.GetPosition(this), Math.Round(Math.Clamp(next, MinZoom, MaxZoom), 4));
+            SetZoomAt(e.GetPosition(this), Math.Round(Math.Clamp(next, MinZoom, MaxZoom), 6));
             return;
         }
         // 3 lines of 1/20 of the view per notch, as a scroll view
