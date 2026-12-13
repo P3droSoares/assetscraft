@@ -149,6 +149,8 @@ All notable changes to AssetsCraft are documented here. The format follows
 - When the game closes with an error, the status shows the exception (e.g. the file it could not load).
 
 ### Fixed
+- A map whose newer version comes from the game folder (git pull from another machine) now shows that version. The
+  view opened on the old version before the render and kept it selected.
 - Executar: the game no longer closes right after opening when the map has tile layers added after the first send
   (`chao-2.xml` was sent but not in Content.mgcb, so the build left it out). Executar registers them before building.
 - Map painting: a click on the map right after choosing a tile in the palette paints (only coming from a text box does

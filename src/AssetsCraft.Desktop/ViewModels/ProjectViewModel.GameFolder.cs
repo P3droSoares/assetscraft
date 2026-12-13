@@ -59,6 +59,9 @@ public sealed partial class ProjectViewModel
         {
             Status = ok ? $"Mapa aberto da pasta do jogo ({Project.GameFolder})" : $"Não foi possível renderizar o mapa do jogo: {last}";
             RefreshFiles();
+            // RefreshFiles keeps the version already selected (the old one the view opened on before the render):
+            // what came from the game is the map to show
+            if (ok && VersionToOpen() is { } inGame) SelectedSprite = inGame;
         });
     }
 }
