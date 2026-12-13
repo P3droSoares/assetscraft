@@ -75,7 +75,7 @@ public static class AssetKinds
             "\"size\" (só aumente se a animação realmente sair do quadro, mantendo o personagem na mesma posição). " +
             "Mantenha a animação idle e acrescente as que o usuário pedir, uma linha da folha por animação."),
         new(AssetKind.Dev, "Desenvolvimento", "conversa", "Nova conversa", "", true,
-            "Programe o jogo com o Claude: mecânicas, sistemas, correções.",
+            "Programe o jogo com o agente: mecânicas, sistemas, correções.",
             "TIPO DESTA CONVERSA: DESENVOLVIMENTO DO JOGO. Ignore o que foi dito sobre sprites e workspace: aqui você é o " +
             "programador do jogo e o diretório atual é o repositório do jogo (siga o CLAUDE.md dele, se existir). O usuário " +
             "pede mecânicas, sistemas, telas, correções e ajustes; você implementa no código de verdade. Antes de mudar, leia " +

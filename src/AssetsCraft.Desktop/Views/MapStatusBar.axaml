@@ -36,7 +36,7 @@
                     ToolTip.Tip="Cita a área no pedido: o assistente edita a mesma colisão" />
           </StackPanel>
           <Button Classes="primary" FontSize="12" Padding="10,3" Content="Usar no pedido" Command="{Binding UseMapSelectionCommand}"
-                  IsVisible="{Binding !IsCollisionView}" ToolTip.Tip="Cita esta seleção na mensagem, para o Claude mudar só ali" />
+                  IsVisible="{Binding !IsCollisionView}" ToolTip.Tip="Cita esta seleção na mensagem, para o agente mudar só ali" />
           <Button Classes="text" FontSize="11" Padding="6,3" Content="✕" Command="{Binding ClearMapSelectionCommand}" ToolTip.Tip="Limpar seleção (Esc)" />
         </StackPanel>
         <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Mist}" Text="{Binding MapSelectionText}" TextTrimming="CharacterEllipsis" />

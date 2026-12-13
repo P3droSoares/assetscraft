@@ -113,7 +113,7 @@ public sealed partial class ProjectViewModel
     private async Task EditLayersAsync(Action<string> edit, string visible, string forClaude, Action? after = null)
     {
         var why = Map is null ? "Sem mapa."
-            : IsBusy ? "Espere o Claude terminar."
+            : IsBusy ? "Espere o agente terminar."
             : IsApplyingPaint || IsEditingLayers ? "Aguarde a mudança anterior."
             : SelectedSprite is { IsLatest: false } ? "Mexa nas camadas da versão mais nova."
             : Map.Source is null ? "Esta versão não diz de qual map.json veio." : null;

@@ -22,7 +22,7 @@ public sealed class SessionManager(ProjectStore store, IOptions<AssetsCraftOptio
         {
             var s = new ProjectSession(project, store, Runtime, options.Value.Claude);
             s.RateLimitReceived += Usage.Apply;
-            s.TurnCompleted += () => _ = Usage.RefreshAsync(); // free: /usage runs no model turn
+            s.TurnCompleted += () => { if (!s.UsesCodex) _ = Usage.RefreshAsync(); };
             return s;
         });
 

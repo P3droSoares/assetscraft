@@ -30,7 +30,7 @@
           </DockPanel>
 
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" LineHeight="18"
-                     Text="Com uma paleta, sprites, tiles e animações deste projeto usam só essas cores: o Claude é instruído a seguir a paleta e qualquer cor de fora é trocada pela mais próxima ao gerar." />
+                     Text="Com uma paleta, sprites, tiles e animações deste projeto usam só essas cores: o agente é instruído a seguir a paleta e qualquer cor de fora é trocada pela mais próxima ao gerar." />
 
           <ItemsControl ItemsSource="{Binding Swatches}" IsVisible="{Binding HasPalette}">
             <ItemsControl.ItemsPanel>

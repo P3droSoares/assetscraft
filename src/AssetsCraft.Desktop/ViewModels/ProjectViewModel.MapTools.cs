@@ -96,7 +96,7 @@ public sealed partial class ProjectViewModel : IReliefView
     public string? ReliefLayerName => Map?.Layers.FirstOrDefault(l => !l.Raw && IsReliefName(l.Name))?.Name;
     public bool HasReliefLayer => ReliefLayerName is not null;
     public string ReliefTip => HasReliefLayer ? $"Ver e pintar o relevo (camada {ReliefLayerName})"
-        : "Este mapa não tem camada de relevo (relevo/altura): peça uma ao Claude";
+        : "Este mapa não tem camada de relevo (relevo/altura): peça uma ao agente";
 
     public ObservableCollection<ReliefLevelItem> ReliefLevels { get; } = [];
 

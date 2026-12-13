@@ -33,7 +33,7 @@ public sealed partial class ProjectViewModel
         if (_flow is null || Map is not { } m || CellInfo(x, y) is not { } info) return;
         if (m.Source is null)
         {
-            ExportError = "Esta versão do mapa não diz de qual map.json veio: peça um render novo ao Claude.";
+            ExportError = "Esta versão do mapa não diz de qual map.json veio: peça um render novo ao agente.";
             return;
         }
         Dictionary<string, byte[]> images;

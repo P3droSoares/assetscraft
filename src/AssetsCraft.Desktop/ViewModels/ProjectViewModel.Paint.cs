@@ -291,7 +291,7 @@ public sealed partial class ProjectViewModel : IMapPainter
     private bool CanPaintHere(out string? why)
     {
         why = Map is null ? "Sem mapa."
-            : IsBusy ? "Espere o Claude terminar para pintar."
+            : IsBusy ? "Espere o agente terminar para pintar."
             : SelectedSprite is { IsLatest: false } ? "Pinte na versão mais nova (é ela que vira a próxima)."
             : Map.Source is null ? "Esta versão não diz de qual map.json veio."
             : PaintLayerDoc is null ? "Escolha a camada."
@@ -648,7 +648,7 @@ public sealed partial class ProjectViewModel : IMapPainter
         }
         if (IsBusy)
         {
-            PaintStatus = "Espere o Claude terminar para salvar (ele pode estar mexendo no mesmo map.json).";
+            PaintStatus = "Espere o agente terminar para salvar (ele pode estar mexendo no mesmo map.json).";
             PaintFailed = true;
             return false;
         }

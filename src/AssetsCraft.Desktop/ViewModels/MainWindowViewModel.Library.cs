@@ -159,7 +159,7 @@ public sealed partial class MainWindowViewModel
             }
             asset.RefreshState();
             if (!ok)
-                session.AddAppChange("Não deu para carregar o sprite atual como v1; o Claude parte de assets/sprite-original.png.",
+                session.AddAppChange("Não deu para carregar o sprite atual como v1; o agente parte de assets/sprite-original.png.",
                     "A v1 automática (o sprite atual) falhou: crie o sprite.json a partir de assets/sprite-original.png " +
                     $"(`node tools/sprite.mjs inspect assets/sprite-original.png --to sprites/{SpriteSlug(r.Name)}.sprite.json`). Erro: " +
                     string.Join(" ", output.Split('\n').TakeLast(2)));

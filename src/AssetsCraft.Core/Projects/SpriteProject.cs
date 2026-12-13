@@ -6,6 +6,14 @@ public sealed class SpriteProject
     public required string Name { get; set; }
     public required string Path { get; init; }
     public string? SessionId { get; set; }
+    public string? CodexThreadId { get; set; }
+
+    /// <summary>
+    /// Last chat message each agent's context already holds (null: unknown). Switching agent, the next message carries
+    /// what the other one did after it (see <see cref="Sessions.AgentHandoff"/>).
+    /// </summary>
+    public Guid? ClaudeSeenId { get; set; }
+    public Guid? CodexSeenId { get; set; }
 
     /// <summary>Every Claude Code session id used by this project (needed to clean up on delete).</summary>
     public List<string> SessionIds { get; set; } = [];

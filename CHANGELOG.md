@@ -6,6 +6,15 @@ All notable changes to AssetsCraft are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **ChatGPT (Codex) as an agent.** The model picker (next to Anexar) offers ChatGPT (Codex) and the models of the
+  signed-in Codex account, saved per conversation; Tecelume runs the local `codex` CLI (`workspace-write`) and resumes
+  the conversation's own thread. Menus and texts say "agente" instead of "Claude". The usage meter and manual
+  compaction stay Claude-only. A new install without Claude Code but with `codex` starts on Codex.
+- **Switching agent keeps the conversation going.** Claude models already share one session; Claude and Codex don't.
+  Each agent now remembers the last chat message its context holds, and the next message to it carries what the other
+  agent did after that (requests, answers, tool calls; up to 12k characters a message and 40k in all, newest first),
+  so it continues the work instead of starting blind. Older conversations deduce it from the "Modelo:" lines of the
+  chat, including stretches in the middle the agent never got. A chat line says when history was passed on.
 - **Maps live in the game repository.** A map conversation mirrors its source into `<game>/Tecelume/mapas/<nome>/`:
   maps/ (map.json, rules, collision, imported grids), assets/ (object atlases, cliff art), sprites/, scripts/, the
   user's references and NOTAS.md, plus `conversa.json` (name, options, map source and sent files relative to the game).

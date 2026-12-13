@@ -171,8 +171,8 @@
             <MenuItem Header="Log da compilação e do jogo" Command="{Binding OpenGameLogCommand}" IsEnabled="{Binding HasGameLog}" />
           </MenuItem>
 
-          <MenuItem Header="_Claude">
-            <MenuItem Header="Parar o Claude" InputGesture="Escape" Command="{Binding Conv.StopCommand}" IsEnabled="{Binding HasConv}" />
+          <MenuItem Header="_Agente">
+            <MenuItem Header="Parar o agente" InputGesture="Escape" Command="{Binding Conv.StopCommand}" IsEnabled="{Binding HasConv}" />
             <MenuItem Header="Nova sessão (limpa o contexto)" Command="{Binding Conv.NewConversationCommand}" IsEnabled="{Binding HasConv}" />
             <MenuItem Header="Instalar dependências" Command="{Binding Conv.InstallDependenciesCommand}" IsEnabled="{Binding HasConv}" />
             <Separator />
@@ -324,7 +324,7 @@
                 <Button Classes="tb" Command="{Binding Conv.SendToGameCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Enviar ao jogo (Ctrl+Shift+E)">
                   <Path Classes="tbi" Data="M14.5,1.5 l-13,5.5 l5.5,2 l2,5.5 z M7,9 l7.5,-7.5" />
                 </Button>
-                <Button Classes="tb" Command="{Binding Conv.StopCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Parar o Claude (Esc)">
+                <Button Classes="tb" Command="{Binding Conv.StopCommand}" IsEnabled="{Binding HasConv}" ToolTip.Tip="Parar o agente (Esc)">
                   <Path Classes="tbi" Data="M8,1.5 a6.5,6.5 0 1 0 0.01,0 M6,6 h4 v4 h-4 z" />
                 </Button>
                 </StackPanel>
@@ -401,7 +401,7 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="heading" Text="Crie os assets do seu jogo conversando" />
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Você descreve, o Claude desenha pixel a pixel e o PNG vai direto para a pasta do jogo. O caminho é sempre o mesmo:" />
+                     Text="Você descreve, o agente desenha pixel a pixel e o PNG vai direto para a pasta do jogo. O caminho é sempre o mesmo:" />
         </StackPanel>
         <StackPanel Spacing="14">
           <DockPanel>
@@ -433,7 +433,7 @@
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16" MaxWidth="520" IsVisible="{Binding ShowDevWelcome}">
         <TextBlock Classes="heading" Text="Programe o jogo conversando" HorizontalAlignment="Center" />
         <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
-                   Text="{Binding GameName, StringFormat='O Claude trabalha direto no código de {0}: mecânicas, sistemas, telas e correções. Ele compila para conferir; você testa com Executar (F5) e revisa pelo git.'}" />
+                   Text="{Binding GameName, StringFormat='O agente trabalha direto no código de {0}: mecânicas, sistemas, telas e correções. Ele compila para conferir; você testa com Executar (F5) e revisa pelo git.'}" />
         <Button Classes="primary" HorizontalAlignment="Center" Content="Nova conversa de código" Command="{Binding NewDevCommand}" />
       </StackPanel>
 

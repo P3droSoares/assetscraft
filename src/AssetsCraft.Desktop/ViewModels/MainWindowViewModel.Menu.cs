@@ -250,7 +250,7 @@ public sealed partial class MainWindowViewModel
 
     [RelayCommand]
     private Task ShowAbout() => ShowInfo?.Invoke("Sobre o Tecelume",
-        $"Tecelume {AppVersion}\n\nCrie os assets do seu jogo e programe-o conversando com o Claude.\n" +
+        $"Tecelume {AppVersion}\n\nCrie os assets do seu jogo e programe-o conversando com o Claude Code ou o ChatGPT (Codex).\n" +
         $".NET {Environment.Version} · {System.Runtime.InteropServices.RuntimeInformation.OSDescription}") ?? Task.CompletedTask;
 
     public const string ShortcutsText =
@@ -279,9 +279,9 @@ public sealed partial class MainWindowViewModel
         "  F5                Executar / reiniciar o jogo\n" +
         "  Shift+F5          Parar o jogo\n" +
         "  Ctrl+Shift+E      Enviar ao jogo\n\n" +
-        "Claude\n" +
+        "Agente\n" +
         "  Enter             Enviar mensagem\n" +
-        "  Esc               Parar o Claude\n" +
+        "  Esc               Parar o agente\n" +
         "  Ctrl+R            Atualizar arquivos\n\n" +
         "Mapa (como no Tiled; com o mouse sobre o mapa)\n" +
         "  B T F P E         Carimbo, terreno, balde, forma, borracha\n" +

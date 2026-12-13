@@ -10,7 +10,7 @@ namespace AssetsCraft.Desktop.ViewModels;
 /// </summary>
 public sealed partial class ProjectViewModel
 {
-    [ObservableProperty] private string _workingText = "Claude trabalhando…";
+    [ObservableProperty] private string _workingText = "Agente trabalhando…";
     [ObservableProperty] private string _workingDetail = "";
 
     private DispatcherTimer? _workingTimer;

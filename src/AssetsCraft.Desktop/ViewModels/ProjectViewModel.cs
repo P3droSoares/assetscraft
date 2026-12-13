@@ -152,8 +152,8 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     public bool HasGameStyle => GameStyleCount > 0;
     public string GameStyleText => GameStyleCount == 1
-        ? $"O Claude vai analisar 1 imagem do {Game?.Name ?? "jogo"} e seguir o mesmo estilo."
-        : $"O Claude vai analisar {GameStyleCount} imagens do {Game?.Name ?? "jogo"} e seguir o mesmo estilo (paleta, contorno, sombreamento, tamanho).";
+        ? $"O agente vai analisar 1 imagem do {Game?.Name ?? "jogo"} e seguir o mesmo estilo."
+        : $"O agente vai analisar {GameStyleCount} imagens do {Game?.Name ?? "jogo"} e seguir o mesmo estilo (paleta, contorno, sombreamento, tamanho).";
 
     private async Task RefreshGameStyleAsync()
     {
@@ -176,13 +176,13 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     {
         AssetKind.Animation => "O sprite aprovado fica fixo. Descreva o movimento (andar, pular, atacar…), quantos quadros e a velocidade. " +
                                "Cada pedido acrescenta uma animação à mesma folha; ela toca ao lado, quadro a quadro.",
-        AssetKind.Dev => "O Claude trabalha direto no código do jogo: lê o projeto, implementa mecânicas, sistemas e correções, " +
+        AssetKind.Dev => "O agente trabalha direto no código do jogo: lê o projeto, implementa mecânicas, sistemas e correções, " +
                          "e compila para conferir. Teste com “Executar” (F5) na barra lateral. Nada é commitado: você revisa pelo git.",
-        AssetKind.Tile => "Descreva o terreno ou a parede, o tamanho do tile e a paleta. O Claude desenha tiles estáticos que encaixam entre si.",
-        AssetKind.Map => "Descreva o lugar (tamanho em tiles, terreno, construções, caminhos). O Claude monta os tiles e o mapa em tamanho real " +
+        AssetKind.Tile => "Descreva o terreno ou a parede, o tamanho do tile e a paleta. O agente desenha tiles estáticos que encaixam entre si.",
+        AssetKind.Map => "Descreva o lugar (tamanho em tiles, terreno, construções, caminhos). O agente monta os tiles e o mapa em tamanho real " +
                          "e exporta no mesmo formato dos mapas do jogo. Depois, clique ou selecione uma área no mapa para pedir ajustes só ali.",
         _ => "Descreva o sprite (tamanho, estilo, paleta) e, se quiser, anexe ou arraste imagens para cá. " +
-             "O Claude desenha a pose parada; quando gostar de uma versão, o próximo passo é animá-la aqui mesmo.",
+             "O agente desenha a pose parada; quando gostar de uma versão, o próximo passo é animá-la aqui mesmo.",
     };
     public string ComposerHint => Project.Kind switch
     {
@@ -567,7 +567,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     public string DeleteSpritePrompt(MediaFile sprite) =>
         $"A versão “{sprite.Name}” será apagada do computador, junto com os metadados (.json), os GIFs e a pré-visualização dela. " +
         (sprite.IsLatest ? "Atenção: é a versão mais recente; a anterior passa a ser a atual. " : "É uma versão antiga; a atual não muda. ") +
-        "O arquivo-fonte do sprite continua, então o Claude pode gerar de novo. Isso não pode ser desfeito.";
+        "O arquivo-fonte do sprite continua, então o agente pode gerar de novo. Isso não pode ser desfeito.";
 
     public void DeleteSprite(MediaFile sprite)
     {
@@ -619,12 +619,19 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _modelLabel = "";
 
+    public bool SupportsCompact => !_session.UsesCodex;
+
     private void RefreshModels()
     {
+        OnPropertyChanged(nameof(SupportsCompact));
         var current = _session.Model;
         ModelChoices.Clear();
+        var showCodex = _session.UsesCodex || File.Exists(AssetsCraft.Core.CommandResolver.Resolve("codex"));
         foreach (var m in AssetsCraft.Core.Claude.ModelCatalog.All)
+        {
+            if (!showCodex && AssetsCraft.Core.Claude.ModelCatalog.IsCodex(m.Id)) continue;
             ModelChoices.Add(new ModelChoice(m, string.Equals(m.Id, current, StringComparison.OrdinalIgnoreCase)));
+        }
         var opt = AssetsCraft.Core.Claude.ModelCatalog.Find(current);
         var active = AssetsCraft.Core.Claude.ModelCatalog.ShortName(_session.ActiveModel);
         ModelLabel = current is null && active.Length > 0 ? $"Padrão · {active}" : opt.Label;
@@ -711,7 +718,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     public bool IsContextHeavy => ContextTokens >= CompactLimit * 2 / 3;
     public string ContextTip =>
         (ContextTokens == 0 ? "Sessão nova: nada para compactar."
-            : $"O Claude já leu {ContextTokens / 1000} mil tokens nesta sessão. Contexto grande deixa ele mais lento, caro e esquecido.") +
+            : $"O agente já leu {ContextTokens / 1000} mil tokens nesta sessão. Contexto grande deixa ele mais lento, caro e esquecido.") +
         "\nCompactar (/compact) resume a conversa na mesma sessão: guarda as decisões e o estado dos arquivos e larga o passo a passo." +
         $"\nAcima de {CompactLimit / 1000} mil tokens ele compacta sozinho antes da próxima mensagem.";
 
