@@ -136,6 +136,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     public void RefreshPalette()
     {
         _session.SyncPalette(Game);
+        _session.SyncGuide(Game); // also right before each message: the guide is read again on every request
         PaletteSwatches.Clear();
         foreach (var c in _session.Palette?.Colors.Take(24) ?? []) PaletteSwatches.Add(new Swatch(c));
         OnPropertyChanged(nameof(HasPalette));

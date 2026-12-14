@@ -245,6 +245,16 @@ public sealed class ClaudeCodeSession : IAsyncDisposable
             yield return _options.AppendSystemPrompt;
         }
 
+        if (_options.AppendSystemPromptFile is { } promptFile && File.Exists(promptFile))
+        {
+            yield return "--append-system-prompt-file";
+            yield return promptFile;
+            // the CLI records the system prompt on a conversation's first request and reuses it on resume: render it
+            // fresh so the current file reaches conversations started before it changed
+            yield return "--system-prompt-snapshot";
+            yield return "off";
+        }
+
         if (!string.IsNullOrWhiteSpace(SessionId))
         {
             yield return "--resume";

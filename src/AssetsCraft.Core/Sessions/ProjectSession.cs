@@ -45,6 +45,8 @@ public sealed class ProjectSession : IAsyncDisposable
         if (project.TileEdit is { } te) instructions += "\n\n" + TileEditBrief(te);
         if (project.GameSprite is { } gs) instructions += "\n\n" + GameSpriteBrief(gs);
         var agentOptions = IsDev ? DevOptions(options, instructions, project) : options.WithAppendedPrompt(instructions);
+        // the game's pixel art guide, refreshed before every message (SyncGuide); used only while the file exists
+        if (PixelArtGuide.AppliesTo(project.Kind)) agentOptions.AppendSystemPromptFile = PixelArtGuide.WorkspacePath(project.Path);
         if (project.Model is null && project.SessionId is null && !File.Exists(CommandResolver.Resolve(options.ExecutablePath))
             && File.Exists(CommandResolver.Resolve("codex")))
         {
@@ -219,6 +221,15 @@ public sealed class ProjectSession : IAsyncDisposable
     {
         Palette = game?.Palette;
         try { GamePalette.SyncInto(Project.Path, Palette); } catch { /* next send retries */ }
+    }
+
+    /// <summary>The linked game's pixel art guide reaches the agent on the next message (see <see cref="PixelArtGuide"/>).</summary>
+    public bool HasGuide { get; private set; }
+
+    /// <summary>Copies the game's current pixel art guide into the conversation (or removes the copy).</summary>
+    public void SyncGuide(GameProject? game)
+    {
+        try { HasGuide = PixelArtGuide.SyncInto(Project.Path, game, Project.Kind); } catch { /* next send retries */ }
     }
 
     /// <summary>Refreshes references/game-style/ from the linked game (sprites, tiles and maps).</summary>

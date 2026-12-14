@@ -30,6 +30,12 @@ public sealed class ClaudeCodeOptions
     /// <summary>Extra text appended to Claude Code's system prompt.</summary>
     public string? AppendSystemPrompt { get; set; }
 
+    /// <summary>File appended to the system prompt too, read again on every turn (only when it exists then):
+    /// long text that changes between turns, like the game's pixel art guide. Claude gets it with
+    /// --append-system-prompt-file (no command-line length limit) and without the per-conversation snapshot, so a
+    /// resumed conversation sees the current file; Codex gets it on top of each turn's input.</summary>
+    public string? AppendSystemPromptFile { get; set; }
+
     /// <summary>Passed to --setting-sources. "project,local" ignores the user's global ~/.claude settings
     /// (hooks, plugins, output styles) so the app behaves the same on every machine; login still works.
     /// Empty = Claude Code default (user + project + local).</summary>
@@ -51,6 +57,7 @@ public sealed class ClaudeCodeOptions
         AllowedTools = [.. AllowedTools],
         DisallowedTools = [.. DisallowedTools],
         AppendSystemPrompt = string.Join("\n\n", new[] { AppendSystemPrompt, extra }.Where(s => !string.IsNullOrWhiteSpace(s))),
+        AppendSystemPromptFile = AppendSystemPromptFile,
         SettingSources = SettingSources,
         ExtraArgs = [.. ExtraArgs],
         Environment = new Dictionary<string, string>(Environment),

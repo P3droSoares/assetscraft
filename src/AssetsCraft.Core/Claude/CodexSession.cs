@@ -35,7 +35,10 @@ internal sealed class CodexSession(ClaudeCodeOptions options, string directory, 
             psi.Environment["DOTNET_ROOT"] = dotnetRoot;
             psi.Environment["PATH"] = dotnetRoot + Path.PathSeparator + psi.Environment["PATH"];
         }
-        var input = options.AppendSystemPrompt + "\n\nPedido do usuário:\n" + prompt;
+        var guide = options.AppendSystemPromptFile is { } guideFile && File.Exists(guideFile)
+            ? "\n\n" + File.ReadAllText(guideFile, Encoding.UTF8).Trim()
+            : "";
+        var input = options.AppendSystemPrompt + guide + "\n\nPedido do usuário:\n" + prompt;
         _stopping = false;
         var process = ChildProcesses.Start(psi);
         _process = process;
