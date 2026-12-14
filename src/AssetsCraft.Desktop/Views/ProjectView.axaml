@@ -145,7 +145,8 @@
           </Border>
         </Border>
 
-        <!-- messages -->
+        <!-- messages; scrolled up, the prompt being answered pins on top and a click jumps back to it -->
+        <Panel>
         <ScrollViewer x:Name="MessagesScroll">
           <StackPanel Margin="24,20,24,8" MaxWidth="900">
             <!-- empty state -->
@@ -172,7 +173,7 @@
               </ItemsControl>
             </StackPanel>
 
-            <ItemsControl ItemsSource="{Binding Messages}">
+            <ItemsControl x:Name="MessagesList" ItemsSource="{Binding Messages}">
               <ItemsControl.DataTemplates>
                 <DataTemplate DataType="vm:UserMessageViewModel">
                   <Border Classes="msg-user">
@@ -267,6 +268,17 @@
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
+        <Button x:Name="StickyPrompt" Classes="sticky-prompt" IsVisible="False" VerticalAlignment="Top"
+                HorizontalAlignment="Stretch" Margin="24,6,24,0" MaxWidth="900" Click="OnStickyPromptClick"
+                ToolTip.Tip="Ir para a mensagem">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="↑" FontSize="13" Foreground="{DynamicResource Fog}"
+                       VerticalAlignment="Center" Margin="10,0,0,0" />
+            <TextBlock x:Name="StickyPromptText" FontSize="13" Foreground="{DynamicResource Mist}"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </Button>
+        </Panel>
       </DockPanel>
     </Border>
     </views:DockPane>

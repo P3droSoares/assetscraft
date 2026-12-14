@@ -24,6 +24,8 @@ public partial class ProjectView : UserControl
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
         AddHandler(DragDrop.DropEvent, OnDropReference);
 
+        MessagesScroll.ScrollChanged += (_, _) => UpdateStickyPrompt();
+
         // right click on a map cell: edit the tile (studio), paint with it, quote it
         MapView.CellMenuRequested += (canvas, x, y, at) =>
         {
@@ -86,6 +88,40 @@ public partial class ProjectView : UserControl
         var nearBottom = sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 160;
         if (nearBottom || sv.Extent.Height <= sv.Viewport.Height)
             Dispatcher.UIThread.Post(() => sv.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    private Control? _stickyTarget;
+
+    /// <summary>
+    /// Scrolled up, the last prompt whose bubble has left the top of the chat pins there (two lines);
+    /// a click scrolls back to it so the whole message can be read.
+    /// </summary>
+    private void UpdateStickyPrompt()
+    {
+        var sv = MessagesScroll;
+        Control? target = null;
+        string? text = null;
+        foreach (var c in MessagesList.GetRealizedContainers())
+        {
+            if (c.DataContext is not UserMessageViewModel user || !c.IsVisible) continue;
+            if (c.TranslatePoint(new Point(0, c.Bounds.Height), sv) is not { } bottom) continue;
+            if (bottom.Y > 0) break; // this one (and every later one) is still on screen
+            target = c;
+            text = user.Text;
+        }
+        // nothing to pin at the very end of the conversation either: the last answer is right there
+        var atEnd = sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 4;
+        _stickyTarget = atEnd ? null : target;
+        StickyPrompt.IsVisible = _stickyTarget is not null && !string.IsNullOrWhiteSpace(text);
+        if (StickyPrompt.IsVisible)
+            StickyPromptText.Text = string.Join(' ', text!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private void OnStickyPromptClick(object? sender, RoutedEventArgs e)
+    {
+        if (_stickyTarget?.TranslatePoint(new Point(0, 0), MessagesScroll) is not { } top) return;
+        var sv = MessagesScroll;
+        sv.Offset = new Vector(sv.Offset.X, Math.Max(0, sv.Offset.Y + top.Y - 12));
     }
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)
