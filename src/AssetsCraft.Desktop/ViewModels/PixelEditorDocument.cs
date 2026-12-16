@@ -812,7 +812,7 @@ public sealed partial class PixelEditorDocument : DocumentViewModel
         if (!HasImage || IsSaving) return;
         if (_conv.IsBusy)
         {
-            SetStatus("Espere o Claude terminar antes de salvar uma versão.", true);
+            SetStatus("Espere o agente terminar antes de salvar uma versão.", true);
             return;
         }
         IsSaving = true;

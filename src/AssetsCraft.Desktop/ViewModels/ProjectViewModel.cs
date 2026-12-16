@@ -97,8 +97,16 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         _ = RefreshGameStyleAsync();
         Sync();
         RefreshFiles();
-        SelectedSprite = Sprites.FirstOrDefault();
+        SelectedSprite = VersionToOpen();
+        if (IsMap) _ = RestoreFromGameFolderAsync(); // another machine may have saved the map in the game (git)
     }
+
+    /// <summary>
+    /// The version to open on: a map shows the one the game has, so the editor and the game draw the same; any other
+    /// asset (and a map never sent) opens on the newest.
+    /// </summary>
+    private MediaFile? VersionToOpen() =>
+        (IsMap ? Sprites.FirstOrDefault(v => v.IsSent) : null) ?? Sprites.FirstOrDefault();
 
     public SpriteProject Project => _session.Project;
 
@@ -128,6 +136,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     public void RefreshPalette()
     {
         _session.SyncPalette(Game);
+        _session.SyncGuide(Game); // also right before each message: the guide is read again on every request
         PaletteSwatches.Clear();
         foreach (var c in _session.Palette?.Colors.Take(24) ?? []) PaletteSwatches.Add(new Swatch(c));
         OnPropertyChanged(nameof(HasPalette));
@@ -144,8 +153,8 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     public bool HasGameStyle => GameStyleCount > 0;
     public string GameStyleText => GameStyleCount == 1
-        ? $"O Claude vai analisar 1 imagem do {Game?.Name ?? "jogo"} e seguir o mesmo estilo."
-        : $"O Claude vai analisar {GameStyleCount} imagens do {Game?.Name ?? "jogo"} e seguir o mesmo estilo (paleta, contorno, sombreamento, tamanho).";
+        ? $"O agente vai analisar 1 imagem do {Game?.Name ?? "jogo"} e seguir o mesmo estilo."
+        : $"O agente vai analisar {GameStyleCount} imagens do {Game?.Name ?? "jogo"} e seguir o mesmo estilo (paleta, contorno, sombreamento, tamanho).";
 
     private async Task RefreshGameStyleAsync()
     {
@@ -168,13 +177,13 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     {
         AssetKind.Animation => "O sprite aprovado fica fixo. Descreva o movimento (andar, pular, atacar…), quantos quadros e a velocidade. " +
                                "Cada pedido acrescenta uma animação à mesma folha; ela toca ao lado, quadro a quadro.",
-        AssetKind.Dev => "O Claude trabalha direto no código do jogo: lê o projeto, implementa mecânicas, sistemas e correções, " +
-                         "e compila para conferir. Teste com “Abrir jogo” na barra lateral. Nada é commitado: você revisa pelo git.",
-        AssetKind.Tile => "Descreva o terreno ou a parede, o tamanho do tile e a paleta. O Claude desenha tiles estáticos que encaixam entre si.",
-        AssetKind.Map => "Descreva o lugar (tamanho em tiles, terreno, construções, caminhos). O Claude monta os tiles e o mapa em tamanho real " +
+        AssetKind.Dev => "O agente trabalha direto no código do jogo: lê o projeto, implementa mecânicas, sistemas e correções, " +
+                         "e compila para conferir. Teste com “Executar” (F5) na barra lateral. Nada é commitado: você revisa pelo git.",
+        AssetKind.Tile => "Descreva o terreno ou a parede, o tamanho do tile e a paleta. O agente desenha tiles estáticos que encaixam entre si.",
+        AssetKind.Map => "Descreva o lugar (tamanho em tiles, terreno, construções, caminhos). O agente monta os tiles e o mapa em tamanho real " +
                          "e exporta no mesmo formato dos mapas do jogo. Depois, clique ou selecione uma área no mapa para pedir ajustes só ali.",
         _ => "Descreva o sprite (tamanho, estilo, paleta) e, se quiser, anexe ou arraste imagens para cá. " +
-             "O Claude desenha a pose parada; quando gostar de uma versão, o próximo passo é animá-la aqui mesmo.",
+             "O agente desenha a pose parada; quando gostar de uma versão, o próximo passo é animá-la aqui mesmo.",
     };
     public string ComposerHint => Project.Kind switch
     {
@@ -243,7 +252,66 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     public bool IsSentToGame => Project.SentPath is not null;
 
-    /// <summary>A newer version was sent from outside this view (e.g. "Abrir jogo"): refresh what it shows.</summary>
+    // ------------------------------------------------------------------ Enviar sozinho (per conversation)
+
+    /// <summary>"Enviar sozinho": every new version of this asset goes to the game as soon as it exists.</summary>
+    public bool AutoSendToGame
+    {
+        get => Project.AutoSend;
+        set
+        {
+            if (value == Project.AutoSend) return;
+            _session.SetAutoSend(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AutoSendHint));
+            if (value) _ = AutoSendNewestAsync(fromPaint: false);
+        }
+    }
+
+    public bool CanAutoSend => !IsGameSprite;
+
+    public string AutoSendHint => Game is null ? "Vincule o projeto do jogo para enviar sozinho."
+        : AutoSendToGame ? "Ligado: cada versão nova vai para o jogo assim que fica pronta (Remover do jogo desfaz)."
+        : "Desligado: só vai para o jogo quando você clica em Enviar. Ligue para mandar cada versão nova sozinha.";
+
+    private bool _autoSending, _autoSendAgain;
+
+    /// <summary>
+    /// Sends the newest version without asking when "Enviar sozinho" is on — or, for hand painting, when the map is in
+    /// the game already (painting there should show up in the game). Never the first send of a map otherwise.
+    /// </summary>
+    private async Task AutoSendNewestAsync(bool fromPaint)
+    {
+        if (_autoSending) { _autoSendAgain = true; return; }
+        if (Game is not { } game || IsGameSprite) return;
+        if (!(Project.AutoSend || fromPaint && IsSentToGame)) return;
+        _autoSending = true;
+        try
+        {
+            do
+            {
+                _autoSendAgain = false;
+                if (Sprites.FirstOrDefault() is not { } newest || newest.Name == Project.SentVersion) break;
+                var dest = await Task.Run(() => _session.SendToGame(newest.FullPath, game));
+                ExportError = null;
+                ExportInfo = $"Enviado sozinho ao projeto {game.Name}: {System.IO.Path.GetRelativePath(game.Path, dest).Replace('\\', '/')}";
+                foreach (var v in Sprites.ToList()) if (v.IsSent != (v.Name == Project.SentVersion)) { RefreshFiles(); break; }
+                OnPropertyChanged(nameof(SentInfo));
+                OnPropertyChanged(nameof(IsSentToGame));
+                if (IsMap) await SyncCollisionWithMapAsync();
+            } while (_autoSendAgain);
+        }
+        catch (Exception ex)
+        {
+            ExportError = $"Não foi possível enviar sozinho: {ex.Message}";
+        }
+        finally
+        {
+            _autoSending = false;
+        }
+    }
+
+    /// <summary>A newer version was sent from outside this view (e.g. "Executar"): refresh what it shows.</summary>
     public void OnSentElsewhere()
     {
         RefreshFiles();
@@ -500,7 +568,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     public string DeleteSpritePrompt(MediaFile sprite) =>
         $"A versão “{sprite.Name}” será apagada do computador, junto com os metadados (.json), os GIFs e a pré-visualização dela. " +
         (sprite.IsLatest ? "Atenção: é a versão mais recente; a anterior passa a ser a atual. " : "É uma versão antiga; a atual não muda. ") +
-        "O arquivo-fonte do sprite continua, então o Claude pode gerar de novo. Isso não pode ser desfeito.";
+        "O arquivo-fonte do sprite continua, então o agente pode gerar de novo. Isso não pode ser desfeito.";
 
     public void DeleteSprite(MediaFile sprite)
     {
@@ -533,6 +601,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
     [NotifyCanExecuteChangedFor(nameof(NewConversationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CompactCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApplyToMapCommand))]
     private bool _isBusy;
 
@@ -551,12 +620,19 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _modelLabel = "";
 
+    public bool SupportsCompact => !_session.UsesCodex;
+
     private void RefreshModels()
     {
+        OnPropertyChanged(nameof(SupportsCompact));
         var current = _session.Model;
         ModelChoices.Clear();
+        var showCodex = _session.UsesCodex || File.Exists(AssetsCraft.Core.CommandResolver.Resolve("codex"));
         foreach (var m in AssetsCraft.Core.Claude.ModelCatalog.All)
+        {
+            if (!showCodex && AssetsCraft.Core.Claude.ModelCatalog.IsCodex(m.Id)) continue;
             ModelChoices.Add(new ModelChoice(m, string.Equals(m.Id, current, StringComparison.OrdinalIgnoreCase)));
+        }
         var opt = AssetsCraft.Core.Claude.ModelCatalog.Find(current);
         var active = AssetsCraft.Core.Claude.ModelCatalog.ShortName(_session.ActiveModel);
         ModelLabel = current is null && active.Length > 0 ? $"Padrão · {active}" : opt.Label;
@@ -592,6 +668,8 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task Send()
     {
+        // Claude reads and edits the map files: what was painted and not saved goes in first (Ctrl+S)
+        if (IsMap && IsMapModified && !await SaveMapAsync()) return;
         var text = Input;
         var files = PendingAttachments.Select(a => a.Path).ToList();
         var materials = PendingAttachments.Where(a => a.UseAsMaterial).Select(a => a.Path).ToHashSet();
@@ -629,6 +707,27 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
 
     private bool CanNewConversation() => !IsBusy;
 
+    /// <summary>Context the Claude session has read so far (grows every turn; compacted above the limit).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ContextText), nameof(ContextTip), nameof(IsContextHeavy))]
+    [NotifyCanExecuteChangedFor(nameof(CompactCommand))]
+    private int _contextTokens;
+
+    private static int CompactLimit => AssetsCraft.Core.Sessions.ProjectSession.CompactTokens;
+
+    public string ContextText => ContextTokens == 0 ? "contexto vazio" : $"{Math.Max(1, ContextTokens / 1000)} mil tokens";
+    public bool IsContextHeavy => ContextTokens >= CompactLimit * 2 / 3;
+    public string ContextTip =>
+        (ContextTokens == 0 ? "Sessão nova: nada para compactar."
+            : $"O agente já leu {ContextTokens / 1000} mil tokens nesta sessão. Contexto grande deixa ele mais lento, caro e esquecido.") +
+        "\nCompactar (/compact) resume a conversa na mesma sessão: guarda as decisões e o estado dos arquivos e larga o passo a passo." +
+        $"\nAcima de {CompactLimit / 1000} mil tokens ele compacta sozinho antes da próxima mensagem.";
+
+    private bool CanCompact() => !IsBusy && ContextTokens > 0;
+
+    [RelayCommand(CanExecute = nameof(CanCompact))]
+    private Task Compact() => _session.CompactAsync();
+
     [RelayCommand(CanExecute = nameof(CanNewConversation))]
     private void NewConversation()
     {
@@ -662,13 +761,14 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(FilesCount));
         OnPropertyChanged(nameof(StepTitle));
         _ = Item.RefreshSizeAsync();
-        var selected = Sprites.FirstOrDefault(v => v.FullPath == keep) ?? Sprites.FirstOrDefault();
+        var selected = Sprites.FirstOrDefault(v => v.FullPath == keep) ?? VersionToOpen();
         if (selected == SelectedSprite) LoadSheet(); // same version: metadata/GIFs may have changed
         else SelectedSprite = selected;
         // first version ready: the asset moves from Descrever to Refinar (animations start from a base, no Refinar)
         if (Sprites.Count > 0 && !IsAnimation && !_session.HasMilestone(Milestones.Refine))
             _session.AddMilestone(Milestones.Refine, $"Refinar · {Sprites[^1].Name} pronta");
         _flow?.OnFilesChanged();
+        QueueGameFolderSave(); // the map's source also lives in the game repository
     }
 
     [RelayCommand]
@@ -793,6 +893,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         IsBusy = _session.IsBusy;
         UpdateWorking(snapshot);
         IsInstalling = _session.IsInstalling;
+        ContextTokens = _session.ContextTokens;
         if (_session.Model is null && !ModelLabel.Contains('·') && _session.ActiveModel is not null) RefreshModels();
         Status = _session.Status;
 
@@ -808,6 +909,11 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
             RefreshFiles();
             var newest = Sprites.FirstOrDefault();
             if (newest is not null && newest.FullPath != before) SelectedSprite = newest;
+            if (finishedTurn)
+            {
+                _lastPaintVersion = null;   // Claude's version is a checkpoint: painting never deletes it
+            }
+            if (newest is not null && newest.FullPath != before) _ = AutoSendNewestAsync(fromPaint: false);
         }
 
         OnPropertyChanged(nameof(IsEmpty));
@@ -842,5 +948,6 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         _session.Changed -= OnSessionChanged;
         _session.Renamed -= OnRenamed;
         _workingTimer?.Stop();
+        _diskWatch?.Stop();
     }
 }

@@ -5,7 +5,7 @@
 # Tecelume
 
 **Crie sprites, sprite sheets e animações em pixel art para o seu jogo só descrevendo o que você quer.**
-App desktop gratuito e de código aberto para Windows e Linux, com o [Claude Code](https://claude.com/claude-code).
+App desktop gratuito e de código aberto para Windows e Linux, com o [Claude Code](https://claude.com/claude-code) ou ChatGPT (Codex).
 
 [![Última versão](https://img.shields.io/github/v/release/P3droSoares/assetscraft?label=download&color=e4f222&labelColor=08090a)](https://github.com/P3droSoares/assetscraft/releases/latest)
 [![Licença: MIT](https://img.shields.io/github/license/P3droSoares/assetscraft?color=d0d6e0&labelColor=08090a)](LICENSE)
@@ -66,9 +66,11 @@ Todas as versões ficam na [página de Releases](https://github.com/P3droSoares/
 
 ### O que você precisa ter
 
-1. **[Claude Code](https://docs.claude.com/pt/docs/claude-code/overview)** instalado e logado. Rode `claude` uma vez no terminal para fazer login (serve a assinatura Claude Pro/Max).
-2. **[Node.js 18+](https://nodejs.org/pt)**, que o Claude Code também usa.
-3. **Só no Windows:** [Git for Windows](https://git-scm.com/download/win), exigência do próprio Claude Code.
+1. **Codex CLI ou Claude Code** instalado e conectado. Para usar o ChatGPT, rode `codex login` e confira com `codex login status`. Para o Claude, rode `claude`.
+2. **[Node.js 18+](https://nodejs.org/pt)** para as ferramentas de criação de assets.
+3. **Windows com Claude Code** também requer [Git for Windows](https://git-scm.com/download/win).
+
+No seletor ao lado de **Anexar**, escolha **ChatGPT (Codex)**. O Tecelume detecta o comando `codex` e usa o modelo padrão configurado nele. A escolha fica salva por conversa. Os agentes compartilham os arquivos e a conversa: ao trocar, a próxima mensagem leva ao novo agente o que o outro fez, e ele continua o trabalho. O Codex usa `workspace-write`. O medidor de uso e a compactação manual são exclusivos do Claude.
 
 ## 🚀 Começando
 

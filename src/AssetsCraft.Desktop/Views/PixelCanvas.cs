@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -165,7 +166,10 @@ public sealed class PixelCanvas : Control
     {
         ctx.FillRectangle(Back, new Rect(Bounds.Size));
         if (Document is not { HasImage: true } d || _bitmap is null) return;
-        if (_needsFit) Fit();
+        // Fit changes Zoom (a bound property): never during the render pass, which Avalonia refuses ("Visual was
+        // invalidated during the render pass"). Fit right after and draw again.
+        if (_needsFit)
+            Dispatcher.UIThread.Post(() => { if (_needsFit) { Fit(); InvalidateVisual(); } }, DispatcherPriority.Render);
         var z = Zoom;
         var o = Origin;
         var img = new Rect(o.X, o.Y, d.Width * z, d.Height * z);

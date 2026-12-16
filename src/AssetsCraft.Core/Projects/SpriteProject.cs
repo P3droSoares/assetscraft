@@ -6,9 +6,20 @@ public sealed class SpriteProject
     public required string Name { get; set; }
     public required string Path { get; init; }
     public string? SessionId { get; set; }
+    public string? CodexThreadId { get; set; }
+
+    /// <summary>
+    /// Last chat message each agent's context already holds (null: unknown). Switching agent, the next message carries
+    /// what the other one did after it (see <see cref="Sessions.AgentHandoff"/>).
+    /// </summary>
+    public Guid? ClaudeSeenId { get; set; }
+    public Guid? CodexSeenId { get; set; }
 
     /// <summary>Every Claude Code session id used by this project (needed to clean up on delete).</summary>
     public List<string> SessionIds { get; set; } = [];
+
+    /// <summary>Context tokens the current session read in its last model call (0 = new session).</summary>
+    public int ContextTokens { get; set; }
 
     /// <summary>True while the name is the automatic placeholder/generated title (user never renamed it).</summary>
     public bool AutoName { get; set; }
@@ -50,6 +61,13 @@ public sealed class SpriteProject
 
     /// <summary>Maps send several files (map file, tileset…): one entry each. Empty for sprites, tiles and animations.</summary>
     public List<SentFile> SentFiles { get; set; } = [];
+
+    /// <summary>Map conversations: folder in the game repository that keeps the map's source (relative to the game,
+    /// "Tecelume/mapas/capitulo1"), see <see cref="GameMapFolder"/>. Null until the first save there.</summary>
+    public string? GameFolder { get; set; }
+
+    /// <summary>"Enviar sozinho": every new version goes to the game as soon as it exists (no confirmation).</summary>
+    public bool AutoSend { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
 
@@ -103,7 +121,8 @@ public sealed class GameSpriteTarget
 /// <param name="Source">File of the version it came from (to tell whether it was edited in the game since).</param>
 /// <param name="Backup">Copy of the file it replaced, restored by "Remover do jogo".</param>
 /// <param name="CreatedDir">Topmost folder the send had to create (removed again if left empty).</param>
-public sealed record SentFile(string Path, string Source, string? Backup, string? CreatedDir);
+/// <param name="Registered">The app added its entry to Content.mgcb (removed again with the file).</param>
+public sealed record SentFile(string Path, string Source, string? Backup, string? CreatedDir, bool Registered = false);
 
 public sealed class AssetsCraftOptions
 {

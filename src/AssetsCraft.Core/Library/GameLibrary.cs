@@ -25,8 +25,8 @@ public sealed record LibraryEntry(LibraryKind Kind, string Key, string Name, str
 
 /// <summary>
 /// Reads what the linked game ships in its Content folder and sorts it by type: maps, atlas sprites (one entry per
-/// region), images, music, sound effects, fonts, dialogues and data. Build output, the map's derived files (baked
-/// ground, collision) and atlas textures already listed as sprites/fonts are left out.
+/// region), images, music, sound effects, fonts, dialogues and data. Build output, the map's own files (its tile layer
+/// XMLs and tileset in maps/&lt;mapa&gt;/, collision) and atlas textures already listed as sprites/fonts are left out.
 /// </summary>
 public static class GameLibrary
 {
@@ -77,11 +77,12 @@ public static class GameLibrary
             var ext = Path.GetExtension(rel);
             var name = Path.GetFileNameWithoutExtension(rel);
             var dir = Path.GetDirectoryName(rel)?.Replace('\\', '/') ?? "";
+            if (IsMapPart(contentRoot, dir)) continue;
             if (IsMap(rel, full))
                 result.Add(new LibraryEntry(LibraryKind.Map, rel, name, full, "Mapas", MapDetail(contentRoot, rel, full)));
             else if (ImageExt.Contains(ext))
             {
-                if (atlasTextures.Contains(rel) || dir.StartsWith("maps/baked", StringComparison.OrdinalIgnoreCase)) continue;
+                if (atlasTextures.Contains(rel)) continue;
                 result.Add(new LibraryEntry(LibraryKind.Image, rel, name, full, string.IsNullOrEmpty(dir) ? "Content" : dir, rel));
             }
             else if (AudioExt.Contains(ext))
@@ -96,8 +97,7 @@ public static class GameLibrary
                 result.Add(new LibraryEntry(LibraryKind.Font, rel, name, full, "Fontes", rel));
             else if (ext.Equals(".ink", StringComparison.OrdinalIgnoreCase))
                 result.Add(new LibraryEntry(LibraryKind.Dialogue, rel, name, full, string.IsNullOrEmpty(dir) ? "Diálogos" : Path.GetFileName(dir), rel));
-            else if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase) && !rel.EndsWith(".collision.json", StringComparison.OrdinalIgnoreCase)
-                     && !dir.StartsWith("maps/baked", StringComparison.OrdinalIgnoreCase))
+            else if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase) && !rel.EndsWith(".collision.json", StringComparison.OrdinalIgnoreCase))
                 result.Add(new LibraryEntry(LibraryKind.Data, rel, name, full, string.IsNullOrEmpty(dir) ? "Dados" : dir, rel));
         }
         return result
@@ -142,9 +142,27 @@ public static class GameLibrary
         catch (Exception) { return null; }
     }
 
+    /// <summary>maps/capitulo1/ next to maps/capitulo1.xml: the map's tile layers and tileset, not entries of their own.</summary>
+    private static bool IsMapPart(string contentRoot, string dir) =>
+        dir.StartsWith("maps/", StringComparison.OrdinalIgnoreCase) && dir.Length > 5
+        && File.Exists(Path.Combine(contentRoot, dir + ".xml"));
+
+    /// <summary>A Tecelume map in XML: maps/&lt;nome&gt;.xml whose root is &lt;Map&gt;.</summary>
+    private static bool IsXmlMap(string rel, string full)
+    {
+        if (!rel.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || !rel.StartsWith("maps/", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(full, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore });
+            return reader.MoveToContent() == System.Xml.XmlNodeType.Element && reader.LocalName == "Map";
+        }
+        catch (Exception) { return false; }
+    }
+
     private static bool IsMap(string rel, string full)
     {
         if (rel.EndsWith(".tmx", StringComparison.OrdinalIgnoreCase)) return true;
+        if (IsXmlMap(rel, full)) return true;
         if (!rel.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return false;
         if (!rel.StartsWith("maps/", StringComparison.OrdinalIgnoreCase)) return false;
         return true;
@@ -155,6 +173,15 @@ public static class GameLibrary
         try
         {
             if (rel.EndsWith(".tmx", StringComparison.OrdinalIgnoreCase)) return "Tiled · " + rel;
+            var stem = Path.GetFileNameWithoutExtension(rel);
+            if (rel.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            {
+                var root = XDocument.Load(full).Root!;
+                var layers = root.Element("Layers")?.Elements("Layer").Count() ?? 0;
+                var xmlExtras = new List<string> { "XML", $"{layers} {(layers == 1 ? "camada" : "camadas")}" };
+                if (root.Element("Collision") is not null || File.Exists(Path.Combine(contentRoot, "maps", stem + ".collision.json"))) xmlExtras.Add("colisão");
+                return $"{(string?)root.Attribute("width")}×{(string?)root.Attribute("height")} tiles · " + string.Join(" · ", xmlExtras);
+            }
             int width = 0, height = 0;
             var inGround = false;
             var sections = false;
@@ -173,14 +200,11 @@ public static class GameLibrary
                 width = Math.Max(width, t.Length);
                 height++;
             }
-            var stem = Path.GetFileNameWithoutExtension(rel);
             var extras = new List<string>();
-            if (Directory.Exists(Path.Combine(contentRoot, "maps", "baked", stem))) extras.Add("assado");
-            if (File.Exists(Path.Combine(contentRoot, "maps", stem + ".collision.json"))
-                || File.Exists(Path.Combine(contentRoot, "maps", stem + ".colisao.csv"))) extras.Add("colisão");
+            if (File.Exists(Path.Combine(contentRoot, "maps", stem + ".collision.json"))) extras.Add("colisão");
             return (width > 0 ? $"{width}×{height} tiles" : "mapa") + (extras.Count > 0 ? " · " + string.Join(" · ", extras) : "");
         }
-        catch (IOException) { return rel; }
+        catch (Exception e) when (e is IOException or System.Xml.XmlException) { return rel; }
     }
 
     /// <summary>Audio files named by data/music.json (the game's music list), Content-relative.</summary>

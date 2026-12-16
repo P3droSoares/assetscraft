@@ -13,15 +13,20 @@ aparecem em `out/`. Ele não pode responder prompts interativos.
 2. **`tools/map.mjs`** (conversas do tipo **Mapa**) — monta o tileset e o mapa inteiro em tamanho real, com
    camadas, e exporta no formato de mapa do jogo (texto em grade, Tiled .tmx, XML do Tilemap MonoGame, CSV ou
    um modelo livre). Veja a seção **Mapas**.
-3. **FFmpeg / ffprobe** — só para referências: extrair quadros de vídeos de referência
+3. **`tools/draw.mjs` + seus scripts em `scripts/`** — desenho por código: tela, cores, linhas, círculos, polígonos,
+   formas por fórmula (`fillWhere`), contorno, ruído suave, rampas de tons, dithering, girar/espelhar, folha de tiles e
+   salvar PNG. Veja **Desenhar por código**.
+4. **FFmpeg / ffprobe** — só para referências: extrair quadros de vídeos de referência
    (rotoscopia), converter formatos de imagem.
 
 ## Estrutura
 
 - `sprites/` — **fontes editáveis**: `sprites/<nome>.sprite.json` (formato abaixo) e, se precisar,
   `sprites/<nome>/*.svg`. É aqui que você trabalha.
+- `scripts/` — **seus** scripts de desenho (`scripts/<nome>.mjs`), que geram PNGs em `assets/`.
 - `assets/` — material enviado pelo usuário que deve ser **usado de verdade** (sprite base para editar,
-  paleta, tileset, logo). Leia com `inspect` antes de usar.
+  paleta, tileset, logo; leia com `inspect` antes de usar) e os PNGs que seus scripts geram.
+- `NOTAS.md` — memória da conversa (veja Regras).
 - `references/` — **anexos de referência** do chat (imagens, vídeos, PDFs). São inspiração (estilo,
   proporção, paleta, pose, movimento), não entram no sprite automaticamente. Imagens chegam anexadas
   à própria mensagem. Para vídeos de referência de movimento, extraia quadros
@@ -60,9 +65,16 @@ O exemplo do formato abaixo mostra animações porque o formato é o mesmo para 
   link para essa instalação comum: **nunca** rode `npm install`, `npm uninstall`, `npm update` nem altere
   `package.json`/`node_modules`. Use só o que já existe (`pngjs`, `gifenc`, `@resvg/resvg-js` via
   `tools/sprite.mjs`). Se algo indispensável faltar, explique em uma frase e siga com uma alternativa.
-- Escreva os `.sprite.json` direto (Write/Edit). Não crie nem rode scripts próprios (`node x.mjs`, Python…):
-  só `node tools/sprite.mjs` e `node tools/map.mjs` têm permissão. Para repetir partes, use `base`, `layers`, `patch`, `shift` e `flipX`.
-- Não instale pacotes globais nem altere nada fora desta pasta. Não edite `tools/` (o app substitui).
+- **Desenhe por código, não digitando pixels.** Veja **Desenhar por código**. `pixels`/`patch` digitados servem para
+  sprites pequenos de forma simples e retoques de 1 a 3 pixels; curvas, bordas, quinas, texturas e relevo saem de script.
+- Comandos permitidos: `node tools/sprite.mjs`, `node tools/map.mjs` e `node scripts/<arquivo>.mjs` (um por vez, sem
+  `&&`, `|` ou `;`). Python e outros interpretadores não. Seus scripts não usam rede nem escrevem fora desta pasta.
+- Não instale pacotes globais nem altere nada fora desta pasta. Não edite `tools/` nem `references/game-art/` (o app substitui).
+- **`NOTAS.md` é a sua memória.** Quando o contexto enche, o app compacta a conversa (`/compact`): o histórico vira um
+  resumo e detalhes se perdem; só os arquivos ficam intactos. Mantenha `NOTAS.md` curto (até ~60 linhas): decisões e preferências do usuário que valem para a
+  conversa toda (ex.: "barranco: borda marrom contínua, sem grama na lateral"; "quinas arredondadas para cima"), o que
+  ele recusou e por quê, e onde está cada coisa (script, sprite, regra). Atualize ao fim de todo pedido que trouxe uma
+  preferência nova ou uma correção. Leia antes de responder ao primeiro pedido de uma sessão.
 
 ## Formato do sprite (`sprites/<nome>.sprite.json`)
 
@@ -123,6 +135,44 @@ Dicas de pixel art: silhueta legível primeiro; 3–4 tons por material (sombra,
 "pillow shading" e degradês de 1px; anime com poucos pixels mudando (respiração = 1px, passo = 4–8 quadros);
 mantenha o personagem no mesmo lugar do quadro (os pés na mesma linha). Para tilesets, cada tile é um quadro
 de uma animação `"tiles"` e as bordas devem encaixar entre si.
+
+## Desenhar por código (`scripts/<nome>.mjs`)
+
+Pixel art bonita vem de forma calculada: uma curva é uma fórmula, uma textura é ruído com 3–4 tons, uma quina interna é
+a externa girada. Digitar isso caractere por caractere sai serrilhado, com emendas e quinas quadradas. Então:
+
+1. **Se `references/game-art/` existir, comece por ele.** É a cópia (só leitura) do gerador de arte do próprio jogo.
+   Leia o `INDEX.md` e o README, a paleta e os scripts dos sprites parecidos com o pedido (terreno, pedra, grama,
+   relevo…). Desenhe com a mesma paleta e as mesmas técnicas; pode importar os módulos de lá:
+   `const require = createRequire(import.meta.url); const pal = require("../references/game-art/lib/palette.js");`.
+   O asset novo tem que parecer feito pelo mesmo gerador que fez o resto do jogo.
+2. Escreva `scripts/<nome>.mjs` que gera **o conjunto inteiro** num laço: todas as peças (meio, pontas, quinas
+   internas e externas, junções, variações) a partir do mesmo código de borda, para que encaixem entre si. Use semente
+   fixa (`rng(7)`, `noise2(x, y, seed)`) para o resultado ser igual a cada execução, e coordenadas do mundo no ruído
+   (`noise2(tileX * 16 + x, …)`) para a textura continuar de um tile para o outro.
+3. Rode `node scripts/<nome>.mjs` → `assets/<nome>.png`. Olhe com `node tools/sprite.mjs preview assets/<nome>.png --zoom 8`.
+4. Use o PNG: no `.sprite.json`, um quadro por tile com `{ "image": "assets/<nome>.png", "crop": [x, y, 16, 16] }`
+   (ou no mapa, `"tileset": { "image": "assets/<nome>.png", "tileSize": [16, 16] }`). Depois `render` como sempre.
+5. Para mudar a arte, mude o **script** e rode de novo — nunca remende o PNG gerado nem o JSON pixel a pixel.
+
+```js
+// scripts/barranco.mjs — exemplo de forma por fórmula
+import { Canvas, sheet, noise2, ramp } from "../tools/draw.mjs";
+const TERRA = ["#46301a", "#634326", "#7d5127", "#976232"];          // escuro → claro
+function quina(r) {                                                  // canto externo arredondado de raio r
+  const t = new Canvas(16, 16);
+  t.fillWhere((x, y) => Math.hypot(Math.max(0, r - x - 0.5), Math.max(0, r - y - 0.5)) <= r,
+              (x, y) => ramp(TERRA, noise2(x, y, 3, 4) * 0.6 + (1 - y / 16) * 0.4));
+  return t;
+}
+const pecas = [0, 1, 2, 3].map((n) => quina(6).rotate(n));            // as 4 quinas saem da mesma
+sheet(pecas, 4).save("assets/barranco.png");
+```
+
+`tools/draw.mjs` exporta: `Canvas` (`get`, `set`, `blend`, `fillWhere`, `rect`, `disc`, `ring`, `line`, `poly`,
+`outline`, `blit`, `crop`, `rotate`, `flip`, `quantize`, `save`, `Canvas.load`), `sheet`, `rng`, `noise2`, `ramp`,
+`dither`, `nearest`, `rgba`, `hex` e `gamePalette()` (a paleta fixa do jogo, se houver — use `quantize(gamePalette())`
+no fim para ficar só com cores dela).
 
 ## Comandos
 
@@ -200,9 +250,9 @@ tileset que já existe (veja `references/game-style/INDEX.md`), reaproveite-o co
       { "scatter": "*", "density": 0.04, "on": "." } ] },
     { "name": "objetos", "fill": " ", "legend": { "#": 12 }, "rows": [ "…opcional, 1 caractere por tile…" ] } ],
   "export": [
-    { "format": "sections", "file": "vila.txt", "dest": "maps/vila.txt",
+    { "format": "monogame-map", "file": "vila.xml", "dest": "maps/vila.xml",
       "header": ["// Vila (40x30). Gerado pelo Tecelume.", "//   [chao] . grama  = caminho  ~ agua"],
-      "layers": ["chao", { "layer": "objetos", "empty": "." }],
+      "sections": ["chao", { "layer": "objetos", "empty": "." }],
       "extra": { "pontos": ["entrada 1,15"] } } ] }
 ```
 
@@ -219,6 +269,10 @@ tileset que já existe (veja `references/game-style/INDEX.md`), reaproveite-o co
   N=1 L=2 S=4 O=8, 0–15) ou `null` (célula vazia). Cada camada pode ter `"legend"` própria por cima da global.
 - `layers`: de baixo para cima. `fill` = caractere inicial; `rows` = grade de texto (opcional, a partir do canto);
   `ops` = operações em ordem; `empty` = caractere que a exportação escreve nas células vazias; `"visible": false`.
+- `materials` (numa camada, ou na raiz para todas): o que cada caractere **é no jogo**, para o menu Materiais do editor —
+  `{ ".": { "name": "Grama", "info": "passos na grama · anda · dá para arar" }, "~": { "name": "Água", "info": "bloqueia" } }`.
+  Tire o comportamento do código do jogo (som dos passos, se bloqueia, se ara/constrói) e mantenha atualizado quando
+  criar ou mudar um caractere. Sem `materials`, o editor usa os nomes do `header` do export (`[chao] . grama  ~ agua`).
 - **Operações** (`x, y, w, h` em tiles; `"on": "..."` limita às células que têm esses caracteres):
   `rect` `[x,y,w,h]` (+ `"outline": true`), `line` `[x1,y1,x2,y2]` e `path` `[[x,y],…]` (+ `"width"`),
   `circle` `[cx,cy,r]`, `ellipse` `[cx,cy,rx,ry]`, `stamp` `[x,y]` + `"rows"` (espaço = mantém; bom para casas e
@@ -231,13 +285,29 @@ tileset que já existe (veja `references/game-style/INDEX.md`), reaproveite-o co
   - `{ "paint": { "x,y": "c" }, "nota": "pintado à mão no Tecelume" }` no fim dos `ops` de uma camada — o modo Pintar.
     Se você acrescentar ops depois dele, elas passam por cima da pintura: ponha as suas **antes** do `paint`.
   - `"cellTiles": { "x,y": tile }` numa camada — tile exato em células soltas, por cima da legenda/regras (só o desenho;
-    o caractere e o `.txt` não mudam; `-1` = célula vazia).
+    o caractere da seção não muda; `-1` = célula vazia).
   - `"tileArt": { "tile": "assets/tiles/x.png" }` no mapa — arte nova de um tile em todo o mapa (estúdio de tile).
   - no `tileset`, `{ "image": "assets/tiles/x.png", "tileSize": [16, 16], "region": [0, 0, 16, 16], "name": "celula_3_4" }`
     — tile novo usado só por um `cellTiles`.
-  Como isso só muda o desenho, o jogo só vê pelo export `baked`.
-- `export` (lista; `file` = só o nome; `dest` = destino relativo à pasta **Content** do jogo, ex.: `"maps/vila.txt"`;
-  sem `dest`, vai para a pasta de mapas do jogo):
+  Tudo isso vai para o jogo nos Tilemaps do export `monogame-map` (o jogo desenha exatamente esses tiles).
+- `export` (lista; `file` = só o nome; `dest` = destino relativo à pasta **Content** do jogo, ex.: `"maps/vila.xml"`;
+  sem `dest`, vai para a pasta de mapas do jogo). **Mapas do jogo saem sempre em XML (`monogame-map`)**:
+  - `monogame-map` — o mapa inteiro em XML para o MonoGame:
+    ```json
+    { "format": "monogame-map", "file": "vila.xml", "dest": "maps/vila.xml",
+      "header": ["// Vila (40x30). Gerado pelo Tecelume."],
+      "sections": ["chao", { "layer": "objetos", "empty": "." }, "regioes"],
+      "extra": { "construcoes": ["…"], "locais": ["…"] },
+      "collision": { "layer": "colisao", "offset": -2274, "emptyIndex": 0 } }
+    ```
+    Gera `maps/vila.xml` (`<Map>`: `<Layers>` com o caminho de cada camada desenhada, um `<Section name>` por camada de
+    `sections` e por `extra` — mesmas linhas de caracteres que o jogo já entende — e `<Collision>` com 0 livre, 1 parede,
+    2–5 meio bloco), e em `maps/vila/`: um **Tilemap XML** por camada desenhada (`chao.xml`: `<Tileset region tileWidth
+    tileHeight>maps/vila/tileset</Tileset><Tiles>` índices, `-1` = vazio, lido por `Tilemap.FromFile`), camadas extras
+    `chao-2.xml`… para tiles empilhados na mesma célula, e `tileset.png`. Camadas desenhadas: `draw` (nomes) ou, por
+    padrão, as visíveis menos objetos/construções/colisão (o jogo desenha esses em pé). Sprites numa camada desenhada
+    não cabem no XML de tiles (o render avisa): ponha-os na camada de objetos. Ao enviar, o app registra no
+    `Content.mgcb` do jogo os arquivos que faltam (os `.xml` com `/copy`, o `tileset.png` como textura).
   - `sections` — texto, 1 caractere por tile, `[secao]` antes de cada camada (`layers`: nomes ou
     `{ "layer", "section", "empty" }`), `header` (linhas no topo) e `extra` (seções livres: pontos, textos…);
   - `chars` — só a grade de uma camada, sem seções;
@@ -245,13 +315,6 @@ tileset que já existe (veja `references/game-style/INDEX.md`), reaproveite-o co
   - `monogame-xml` — `<Tilemap><Tileset region tileWidth tileHeight>texture</Tileset><Tiles>…` do
     `Tilemap.FromFile` (MonoGameLibrary); `texture` (caminho no Content, sem extensão) é obrigatório;
   - `tmx` — Tiled `.tmx` + `.tsx` + cópia do tileset (`image`, `imageDest`, `tsxDest`);
-  - `baked` — **mapa assado**: o chão já desenhado igual ao preview, em pedaços PNG + `baked.json`
-    (`{ "format": "baked", "dest": "maps/baked/<nome>" }`; `layers` opcional: por padrão as visíveis menos objetos/
-    construções, que o jogo desenha em pé; `chunk` 1024). O jogo desenha esses pedaços no lugar de montar o chão;
-    colisão e objetos continuam vindo do `.txt`. **Use sempre que o visual depender de algo que o código do jogo não
-    faz** (regras próprias em `rules.js`, tileset/atlas extra, sprites novos no chão): só o `.txt` não muda o desenho
-    no jogo. O jogo precisa ler o assado uma vez (guia `docs/mapa-assado.md` do Tecelume); avise o usuário se ele
-    ainda não integrou;
   - `tileset` — o PNG do tileset (só se o jogo ainda não tem esse tileset); `map-png` — o mapa inteiro em PNG;
   - `template` — texto livre com `{{name}} {{width}} {{height}} {{tileWidth}} {{tileHeight}}`
     `{{layer:NOME:chars|csv|indices|indices1}}`, para qualquer outro formato.

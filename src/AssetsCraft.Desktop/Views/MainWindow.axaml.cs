@@ -166,6 +166,25 @@ public partial class MainWindow : Window
     private void OnThemeSystem(object? sender, RoutedEventArgs e) => Appearance.Set(Appearance.Mode.System);
     private void OnToggleTheme(object? sender, RoutedEventArgs e) => Appearance.Toggle();
 
+    private bool _closeAnswered;
+
+    /// <summary>Like Tiled: map edits not saved yet (Ctrl+S) are offered for saving before the app closes.</summary>
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || _closeAnswered || _vm?.UnsavedMaps() is not { Count: > 0 } unsaved) return;
+        e.Cancel = true;
+        var names = string.Join(", ", unsaved.Select(c => c.Project.Name));
+        var choice = await ConfirmDialog.AskSaveAsync(this, "Salvar as mudanças no mapa?",
+            $"Há pintura ou colisão não salva em: {names}. Descartar perde essas mudanças.");
+        if (choice is null) return;
+        if (choice == true)
+            foreach (var conv in unsaved)
+                if (!await conv.SaveMapAsync()) return;   // could not save: stay open (the map's status line says why)
+        _closeAnswered = true;
+        Close();
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -229,9 +248,7 @@ public partial class MainWindow : Window
             (Key.OemTilde, true, false) => Run(vm.OpenTerminalCommand),
             (Key.R, true, false) when conv is not null => Run(conv.RefreshFilesCommand),
             (Key.E, true, true) when conv is not null => Run(conv.SendToGameCommand),
-            (Key.S, true, false) when conv is { IsMap: true, IsCollisionMode: true } => Run(conv.SaveCollisionCommand),
-            (Key.S, true, false) when conv is { IsMap: true } => Run(conv.ApplyPaintCommand),
-            (Key.P, false, false) when !typing && conv is { IsMap: true } => Run(vm.OpenMapPainterForCurrentCommand),
+            (Key.S, true, false) when conv is { IsMap: true } => Run(conv.SaveMapCommand),
             (Key.Escape, false, false) when conv is { IsBusy: true } => Run(conv.StopCommand),
             _ => false,
         };

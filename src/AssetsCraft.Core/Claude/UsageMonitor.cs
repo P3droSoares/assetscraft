@@ -52,6 +52,7 @@ public sealed partial class UsageMonitor
 
     public async Task RefreshAsync(CancellationToken ct = default)
     {
+        if (!File.Exists(CommandResolver.Resolve(_options.ExecutablePath))) return;
         if (!await _gate.WaitAsync(0, ct)) return; // already refreshing
         IsRefreshing = true;
         Changed?.Invoke();

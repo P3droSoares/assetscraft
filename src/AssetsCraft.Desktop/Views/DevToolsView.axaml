@@ -90,7 +90,7 @@
           <Button Classes="tb" Command="{Binding CancelBuildCommand}" IsVisible="{Binding IsBuilding}" ToolTip.Tip="Cancelar a compilação">
             <Border Width="9" Height="9" CornerRadius="1" Background="{DynamicResource Mist}" />
           </Button>
-          <Button Classes="tb run" Command="{Binding Owner.RunGameCommand}" ToolTip.Tip="Compilar e (re)abrir o jogo (F5)">
+          <Button Classes="tb run" Command="{Binding Owner.RunGameCommand}" ToolTip.Tip="Executar (F5): compilar e (re)abrir o jogo">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Path Width="9" Height="10" Stretch="Uniform" Fill="{DynamicResource AcidLime}" Data="M0,0 L9,5 L0,10 Z" VerticalAlignment="Center" />
               <TextBlock Text="{Binding Owner.RunGameLabel}" FontSize="12" VerticalAlignment="Center" />

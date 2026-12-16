@@ -239,7 +239,8 @@ async function writePng(file, img) {
   const png = new PNG({ width: img.w, height: img.h });
   png.data = Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength);
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, PNG.sync.write(png));
+  // one fixed filter and zlib level 6: ~3x faster than pngjs's default (all filters, level 9) on big maps, and smaller
+  await fs.writeFile(file, PNG.sync.write(png, { filterType: 1, deflateLevel: 6 }));
 }
 
 let resvg;

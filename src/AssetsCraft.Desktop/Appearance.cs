@@ -5,7 +5,10 @@ using AssetsCraft.Core.Projects;
 
 namespace AssetsCraft.Desktop;
 
-/// <summary>Light / Dark / System appearance, applied live and remembered in ui.json in the app data folder.</summary>
+/// <summary>
+/// Light / Dark / System appearance, applied live, and the map's mouse wheel preference (as Tiled's "mouse wheel zooms
+/// by default"), remembered in ui.json in the app data folder.
+/// </summary>
 public static class Appearance
 {
     public enum Mode { Light, Dark, System }
@@ -16,14 +19,39 @@ public static class Appearance
 
     public static event Action? Changed;
 
+    /// <summary>The wheel zooms the map (Ctrl+wheel scrolls) instead of scrolling it (Ctrl+wheel zooms, Tiled's default).</summary>
+    public static bool WheelZooms { get; private set; }
+
+    public static void SetWheelZooms(bool zooms)
+    {
+        WheelZooms = zooms;
+        Save();
+    }
+
+    /// <summary>The map's side panel as the user dragged it: width and the layers' height (0 = the default).</summary>
+    public static double MapPanelWidth { get; private set; }
+    public static double MapLayersHeight { get; private set; }
+
+    public static void SetMapPanel(double width, double layersHeight)
+    {
+        if (!double.IsNaN(width)) MapPanelWidth = Math.Round(width);
+        if (!double.IsNaN(layersHeight)) MapLayersHeight = Math.Round(layersHeight);
+        Save();
+    }
+
     public static void Load()
     {
         try
         {
-            if (File.Exists(FilePath)
-                && JsonDocument.Parse(File.ReadAllText(FilePath)).RootElement.TryGetProperty("theme", out var t)
-                && Enum.TryParse<Mode>(t.GetString(), true, out var m))
-                Current = m;
+            if (File.Exists(FilePath))
+            {
+                var root = JsonDocument.Parse(File.ReadAllText(FilePath)).RootElement;
+                if (root.TryGetProperty("theme", out var t) && Enum.TryParse<Mode>(t.GetString(), true, out var m)) Current = m;
+                if (root.TryGetProperty("wheelZooms", out var w) && w.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    WheelZooms = w.GetBoolean();
+                if (root.TryGetProperty("mapPanelWidth", out var pw) && pw.TryGetDouble(out var width)) MapPanelWidth = width;
+                if (root.TryGetProperty("mapLayersHeight", out var lh) && lh.TryGetDouble(out var height)) MapLayersHeight = height;
+            }
         }
         catch { /* keep the default */ }
         // ASSETSCRAFT_THEME=dark|light|system forces one (snapshots)
@@ -36,10 +64,21 @@ public static class Appearance
     {
         Current = mode;
         Apply();
+        Save();
+    }
+
+    private static void Save()
+    {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new { theme = mode.ToString().ToLowerInvariant() }));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new
+            {
+                theme = Current.ToString().ToLowerInvariant(),
+                wheelZooms = WheelZooms,
+                mapPanelWidth = MapPanelWidth,
+                mapLayersHeight = MapLayersHeight,
+            }));
         }
         catch { /* not fatal */ }
     }

@@ -28,6 +28,28 @@ public partial class ConfirmDialog : Window
         return d.ShowDialog<bool>(owner);
     }
 
-    private void OnConfirm(object? sender, RoutedEventArgs e) => Close(true);
+    /// <summary>Unsaved edits: true = save, false = discard, null = cancel (stay).</summary>
+    public static async Task<bool?> AskSaveAsync(Window owner, string title, string body)
+    {
+        var d = new ConfirmDialog(title, body, "Salvar") { Width = 480 };
+        d.DiscardButton.IsVisible = true;
+        await d.ShowDialog<bool>(owner);
+        return d._choice;
+    }
+
+    private bool? _choice;
+
+    private void OnConfirm(object? sender, RoutedEventArgs e)
+    {
+        _choice = true;
+        Close(true);
+    }
+
+    private void OnDiscard(object? sender, RoutedEventArgs e)
+    {
+        _choice = false;
+        Close(false);
+    }
+
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(false);
 }

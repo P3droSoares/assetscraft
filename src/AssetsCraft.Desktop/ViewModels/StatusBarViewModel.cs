@@ -286,7 +286,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private void UpdateClaude()
     {
         IsClaudeBusy = _watchedConv?.IsBusy == true;
-        ClaudeText = IsClaudeBusy ? "Claude trabalhando…" : "Pronto";
+        ClaudeText = IsClaudeBusy ? "Agente trabalhando…" : "Pronto";
     }
 
     private void OnUsageChanged(object? sender, NotifyCollectionChangedEventArgs? e)

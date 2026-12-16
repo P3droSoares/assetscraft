@@ -20,47 +20,82 @@ public static partial class MapEditor
 
     private const int HistoryKept = 30;
 
-    /// <param name="chars">Terrain painted per cell: the char the map file (and the game's .txt) gets.</param>
-    /// <param name="tiles">Exact tile per cell (only the drawing changes); null = back to what the legend/rules give.</param>
-    public static void ApplyPaint(string sourceFile, string layerName,
-        IReadOnlyDictionary<(int X, int Y), char> chars, IReadOnlyDictionary<(int X, int Y), int?> tiles)
+    /// <summary>
+    /// What hand editing stores for one cell of a layer: the char of the layer's last "paint" op and the "cellTiles"
+    /// value (as JSON text: an index, a tile name, -1 or null); null = no entry (the ops/legend/rules decide).
+    /// </summary>
+    public readonly record struct HandEntry(string? Paint, string? Tile);
+
+    /// <summary>The hand entries of every cell that has one, per (layer, x, y).</summary>
+    public static Dictionary<(string Layer, int X, int Y), HandEntry> ReadHand(string sourceFile)
+    {
+        var result = new Dictionary<(string Layer, int X, int Y), HandEntry>();
+        var root = Load(sourceFile);
+        foreach (var layer in (root["layers"] as JsonArray)?.OfType<JsonObject>() ?? [])
+        {
+            var name = layer["name"] is JsonValue nv && nv.TryGetValue<string>(out var n) ? n : "";
+            if (LastPaint(layer) is { } paint)
+                foreach (var (key, value) in paint)
+                    if (Cell(key) is { } xy && value is JsonValue v && v.TryGetValue<string>(out var c))
+                        result[(name, xy.X, xy.Y)] = new HandEntry(c, null);
+            if (layer["cellTiles"] is JsonObject cellTiles)
+                foreach (var (key, value) in cellTiles)
+                    if (Cell(key) is { } xy)
+                        result[(name, xy.X, xy.Y)] = result.GetValueOrDefault((name, xy.X, xy.Y)) with { Tile = value?.ToJsonString() ?? "null" };
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Ctrl+S of the map editor: each cell's hand entries become exactly the ones given (a null part removes that entry),
+    /// in one write. Chars go into the last op when it is a "paint" op, else into a new one at the end.
+    /// </summary>
+    public static void WriteHand(string sourceFile, IReadOnlyDictionary<(string Layer, int X, int Y), HandEntry> cells)
     {
         var root = Load(sourceFile);
-        var layer = FindLayer(root, layerName);
-
-        if (chars.Count > 0)
+        foreach (var group in cells.GroupBy(c => c.Key.Layer))
         {
-            if (layer["data"] is not null)
-                throw new InvalidOperationException($"A camada \"{layerName}\" é de índices (importada do Tiled/CSV): pinte com tiles exatos.");
-            var ops = layer["ops"] as JsonArray;
-            if (ops is null) layer["ops"] = ops = [];
-            // consecutive paintings merge into the last op; anything Claude added after it starts a new one
-            var paint = ops.Count > 0 && ops[^1] is JsonObject last && last["paint"] is JsonObject p ? p : null;
-            if (paint is null)
+            var layer = FindLayer(root, group.Key);
+            var paint = LastPaint(layer);
+            foreach (var ((_, x, y), entry) in group.OrderBy(c => c.Key.Y).ThenBy(c => c.Key.X))
             {
-                paint = [];
-                ops.Add(new JsonObject { ["paint"] = paint, ["nota"] = "pintado à mão no Tecelume" });
-            }
-            foreach (var ((x, y), c) in chars.OrderBy(k => k.Key.Y).ThenBy(k => k.Key.X))
-                paint[$"{x},{y}"] = c.ToString();
-        }
+                var key = $"{x},{y}";
+                if (entry.Paint is { } c)
+                {
+                    if (paint is null)
+                    {
+                        if (layer["data"] is not null)
+                            throw new InvalidOperationException($"A camada \"{group.Key}\" é de índices (importada do Tiled/CSV): pinte com tiles exatos.");
+                        if (layer["ops"] is not JsonArray ops) layer["ops"] = ops = [];
+                        paint = [];
+                        ops.Add(new JsonObject { ["paint"] = paint, ["nota"] = "pintado à mão no Tecelume" });
+                    }
+                    paint[key] = c;
+                }
+                else paint?.Remove(key);
 
-        // an exact tile wins over the terrain: painting terrain on a cell drops its exact tile
-        var cellTiles = layer["cellTiles"] as JsonObject;
-        foreach (var key in chars.Keys)
-            cellTiles?.Remove($"{key.X},{key.Y}");
-        if (tiles.Count > 0)
-        {
-            if (cellTiles is null) layer["cellTiles"] = cellTiles = [];
-            foreach (var ((x, y), t) in tiles.OrderBy(k => k.Key.Y).ThenBy(k => k.Key.X))
-            {
-                if (t is { } index) cellTiles[$"{x},{y}"] = index;
-                else cellTiles.Remove($"{x},{y}");
+                if (entry.Tile is { } t)
+                {
+                    if (layer["cellTiles"] is not JsonObject cellTiles) layer["cellTiles"] = cellTiles = [];
+                    cellTiles[key] = JsonNode.Parse(t);
+                }
+                else (layer["cellTiles"] as JsonObject)?.Remove(key);
             }
+            // a paint op emptied by undo goes away with its note
+            if (paint is { Count: 0 } && layer["ops"] is JsonArray all && all.Count > 0 && ReferenceEquals(all[^1]?["paint"], paint))
+                all.RemoveAt(all.Count - 1);
+            if (layer["cellTiles"] is JsonObject { Count: 0 }) layer.Remove("cellTiles");
         }
-        if (cellTiles is { Count: 0 }) layer.Remove("cellTiles");
-
         Save(sourceFile, root);
+    }
+
+    private static JsonObject? LastPaint(JsonObject layer) =>
+        layer["ops"] is JsonArray { Count: > 0 } ops && ops[^1] is JsonObject last && last["paint"] is JsonObject p ? p : null;
+
+    private static (int X, int Y)? Cell(string key)
+    {
+        var parts = key.Split(',');
+        return parts.Length == 2 && int.TryParse(parts[0].Trim(), out var x) && int.TryParse(parts[1].Trim(), out var y) ? (x, y) : null;
     }
 
     /// <summary>"Editar todos os iguais": new art for one tile of the tileset, everywhere it is used.</summary>
@@ -151,7 +186,10 @@ public static partial class MapEditor
         File.Move(tmp, file, overwrite: true);
     }
 
-    /// <summary>maps/.historico/&lt;nome&gt;-yyyyMMdd-HHmmss.map.json, the last 30 kept.</summary>
+    /// <summary>
+    /// maps/.historico/&lt;nome&gt;-yyyyMMdd-HHmmss.map.json, the last 30 kept. At most one copy a minute: frequent
+    /// saves (Ctrl+S) would otherwise push out every older state.
+    /// </summary>
     private static void KeepHistory(string file)
     {
         try
@@ -159,6 +197,11 @@ public static partial class MapEditor
             var dir = Path.Combine(Path.GetDirectoryName(file)!, ".historico");
             Directory.CreateDirectory(dir);
             var stem = Path.GetFileName(file).Replace(".map.json", "", StringComparison.OrdinalIgnoreCase);
+            var newest = Directory.GetFiles(dir, stem + "-*.map.json").Max();
+            if (newest is not null && DateTime.TryParseExact(Path.GetFileName(newest)[(stem.Length + 1)..^".map.json".Length], "yyyyMMdd-HHmmss",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)
+                && DateTime.Now - at < TimeSpan.FromMinutes(1))
+                return;
             File.Copy(file, Path.Combine(dir, $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}.map.json"), overwrite: true);
             foreach (var old in Directory.GetFiles(dir, stem + "-*.map.json").OrderByDescending(f => f).Skip(HistoryKept))
                 File.Delete(old);

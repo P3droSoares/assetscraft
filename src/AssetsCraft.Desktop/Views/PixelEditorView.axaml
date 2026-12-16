@@ -253,7 +253,7 @@
               <TextBlock FontSize="12" Foreground="{DynamicResource Mist}" TextWrapping="Wrap" Text="{Binding ImageInfo}" />
               <TextBlock Classes="faint" FontSize="11" Text="{Binding VersionLabel, StringFormat='Versão {0}'}" />
               <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
-                         Text="Salvar cria a próxima versão sem tocar nas antigas. O Claude é avisado da edição e parte dela no próximo pedido." />
+                         Text="Salvar cria a próxima versão sem tocar nas antigas. O agente é avisado da edição e parte dela no próximo pedido." />
             </StackPanel>
           </Border>
         </StackPanel>

@@ -7,19 +7,22 @@ namespace AssetsCraft.Desktop.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     /// <summary>The map's tools live in its own section: shows the map conversation with that tool picked.</summary>
-    public void UseMapTool(ProjectViewModel map, MapTool tool)
+    public void UseMapTool(ProjectViewModel map, MapTool tool) => UseMapTool(map, tool.ToString());
+
+    /// <summary>Same, by name: "Collision"/"Relief" pick the pencil in that view.</summary>
+    public void UseMapTool(ProjectViewModel map, string tool)
     {
         if (!map.IsMap) return;
         OpenConversationTab(map);
         map.MapTabIndex = 0;
-        map.MapTool = tool;
+        map.SetMapToolCommand.Execute(tool);
     }
 
     [RelayCommand]
     private void OpenMapPainterForCurrent()
     {
-        if (Conv is { IsMap: true } map) UseMapTool(map, MapTool.Brush);
-        else if (SelectedAsset is { Kind: Core.Projects.AssetKind.Map } item) UseMapTool(AssetViewModelFor(item).Current, MapTool.Brush);
+        if (Conv is { IsMap: true } map) UseMapTool(map, MapTool.Stamp);
+        else if (SelectedAsset is { Kind: Core.Projects.AssetKind.Map } item) UseMapTool(AssetViewModelFor(item).Current, MapTool.Stamp);
     }
 
     /// <summary>Tool tabs asked from inside a conversation (buttons in the asset tab, cell menu…).</summary>
@@ -27,9 +30,9 @@ public sealed partial class MainWindowViewModel
     {
         switch (tool)
         {
-            case "paint": UseMapTool(conv, MapTool.Brush); break;
-            case "collision": UseMapTool(conv, MapTool.Collision); break;
-            case "relief": UseMapTool(conv, MapTool.Relief); break;
+            case "paint": UseMapTool(conv, MapTool.Stamp); break;
+            case "collision": UseMapTool(conv, "Collision"); break;
+            case "relief": UseMapTool(conv, "Relief"); break;
             case "pixels": OpenPixelEditor(conv); break;
             case "dev": OpenDevTools(); break;
         }
@@ -79,7 +82,7 @@ public sealed partial class MainWindowViewModel
         var conv = AssetViewModelFor(item).Current;
         switch (item.Kind)
         {
-            case Core.Projects.AssetKind.Map: UseMapTool(conv, MapTool.Brush); break;
+            case Core.Projects.AssetKind.Map: UseMapTool(conv, MapTool.Stamp); break;
             case Core.Projects.AssetKind.Dev: OpenDevTools(); break;
             default: OpenPixelEditor(conv); break;
         }

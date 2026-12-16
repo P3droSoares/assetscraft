@@ -8,8 +8,8 @@ using AssetsCraft.Core.Maps;
 namespace AssetsCraft.Desktop.Views;
 
 /// <summary>
-/// Every tile of the map's tileset in a grid, as wide as the panel (integer zoom). Tiles the map does not use are
-/// dimmed; hovering/clicking picks a tile (the map highlights where it is used). Height grows with the tileset, so it
+/// Every tile of the map's tileset in a grid, as wide as the panel (integer zoom), all drawn as they are (used or
+/// not); hovering/clicking picks a tile (the map highlights where it is used). Height grows with the tileset, so it
 /// sits in a ScrollViewer.
 /// </summary>
 public sealed class TilesetCanvas : Control
@@ -23,17 +23,23 @@ public sealed class TilesetCanvas : Control
     public static readonly StyledProperty<string?> BackdropProperty =
         AvaloniaProperty.Register<TilesetCanvas, string?>(nameof(Backdrop));
 
+    /// <summary>The area of tiles picked (columns/rows), when <see cref="SelectsArea"/>: dragging picks a rectangle (Tiled's tileset view).</summary>
+    public static readonly StyledProperty<MapArea?> SelectionRectProperty =
+        AvaloniaProperty.Register<TilesetCanvas, MapArea?>(nameof(SelectionRect), defaultBindingMode: BindingMode.TwoWay);
+
     public MapDocument? Document { get => GetValue(DocumentProperty); set => SetValue(DocumentProperty, value); }
+    public MapArea? SelectionRect { get => GetValue(SelectionRectProperty); set => SetValue(SelectionRectProperty, value); }
+    /// <summary>Click or drag picks an area (the palette: it becomes the stamp) instead of one tile.</summary>
+    public bool SelectsArea { get; set; }
     public int SelectedTile { get => GetValue(SelectedTileProperty); set => SetValue(SelectedTileProperty, value); }
     public int HoverTile { get => GetValue(HoverTileProperty); set => SetValue(HoverTileProperty, value); }
     public string? Backdrop { get => GetValue(BackdropProperty); set => SetValue(BackdropProperty, value); }
 
     private readonly BitmapCache _bitmaps = new();
-    private HashSet<int> _used = [];
 
     static TilesetCanvas()
     {
-        AffectsRender<TilesetCanvas>(DocumentProperty, SelectedTileProperty, HoverTileProperty, BackdropProperty);
+        AffectsRender<TilesetCanvas>(DocumentProperty, SelectedTileProperty, HoverTileProperty, BackdropProperty, SelectionRectProperty);
         AffectsMeasure<TilesetCanvas>(DocumentProperty);
     }
 
@@ -44,7 +50,6 @@ public sealed class TilesetCanvas : Control
         base.OnPropertyChanged(change);
         if (change.Property == DocumentProperty)
         {
-            _used = Document?.Layers.SelectMany(l => l.Data).Where(t => t >= 0).ToHashSet() ?? [];
             _bitmaps.Retain(Document is { } d ? [d.TilesetPath] : []);
         }
     }
@@ -58,13 +63,21 @@ public sealed class TilesetCanvas : Control
     private int Columns => Document is { TilesetColumns: > 0 } d ? d.TilesetColumns : 1;
     private int Rows => Document is { } d ? (int)Math.Ceiling(d.TileCount / (double)Columns) : 0;
 
+    /// <summary>Fixed integer zoom (the palette: 1:1, scrolled); 0 = as wide as the panel.</summary>
+    public static readonly StyledProperty<int> FixedZoomProperty =
+        AvaloniaProperty.Register<TilesetCanvas, int>(nameof(FixedZoom));
+
+    public int FixedZoom { get => GetValue(FixedZoomProperty); set => SetValue(FixedZoomProperty, value); }
+
     private int ZoomFor(double width) =>
-        Document is { TileWidth: > 0 } d ? (int)Math.Clamp(Math.Floor((width - 2) / (Columns * d.TileWidth)), 1, 8) : 1;
+        FixedZoom > 0 ? FixedZoom
+        : Document is { TileWidth: > 0 } d ? (int)Math.Clamp(Math.Floor((width - 2) / (Columns * d.TileWidth)), 1, 8) : 1;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         if (Document is not { } d) return new Size(0, 0);
-        var width = double.IsInfinity(availableSize.Width) ? Columns * d.TileWidth * 4 : availableSize.Width;
+        var width = FixedZoom > 0 ? Columns * d.TileWidth * FixedZoom + 2
+            : double.IsInfinity(availableSize.Width) ? Columns * d.TileWidth * 4 : availableSize.Width;
         var zoom = ZoomFor(width);
         return new Size(width, Rows * d.TileHeight * zoom + 2);
     }
@@ -84,13 +97,48 @@ public sealed class TilesetCanvas : Control
         for (var i = 0; i < d.TileCount; i++)
         {
             var r = new Rect(i % Columns * tw, i / Columns * th, tw, th);
-            if (!_used.Contains(i)) context.FillRectangle(CanvasPaint.Dim, r);
             if (tw >= 12) context.DrawRectangle(null, CanvasPaint.GridPen, r.Deflate(0.5));
         }
         if (HoverTile >= 0 && HoverTile < d.TileCount)
             context.DrawRectangle(null, CanvasPaint.HoverPen, new Rect(HoverTile % Columns * tw, HoverTile / Columns * th, tw, th).Deflate(0.5));
-        if (SelectedTile >= 0 && SelectedTile < d.TileCount)
+        if (SelectsArea)
+        {
+            if ((_draft ?? SelectionRect) is { } a)
+            {
+                var r = new Rect(a.X * tw, a.Y * th, a.W * tw, a.H * th);
+                context.FillRectangle(CanvasPaint.SelectionFill, r);
+                context.DrawRectangle(null, CanvasPaint.SelectionPen, r.Deflate(1));
+            }
+        }
+        else if (SelectedTile >= 0 && SelectedTile < d.TileCount)
             context.DrawRectangle(null, CanvasPaint.SelectionPen, new Rect(SelectedTile % Columns * tw, SelectedTile / Columns * th, tw, th).Deflate(1));
+    }
+
+    private (int C, int R)? _dragFrom;
+    private MapArea? _draft;
+
+    /// <summary>The column and row under the point, kept inside the tileset.</summary>
+    private (int C, int R) CellAt(Point p)
+    {
+        var d = Document!;
+        var zoom = ZoomFor(Bounds.Width);
+        var col = Math.Clamp((int)Math.Floor(p.X / (d.TileWidth * zoom)), 0, Columns - 1);
+        var row = Math.Clamp((int)Math.Floor(p.Y / (d.TileHeight * zoom)), 0, Math.Max(0, Rows - 1));
+        return (col, row);
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_dragFrom is null) return;
+        var area = _draft;
+        _dragFrom = null;
+        _draft = null;
+        e.Pointer.Capture(null);
+        // set again even when it is the same area: the stamp may have changed since (capture, paste)
+        SetCurrentValue(SelectionRectProperty, null);
+        if (area is { } a) SetCurrentValue(SelectionRectProperty, a);
+        InvalidateVisual();
     }
 
     private int TileAt(Point p)
@@ -108,6 +156,12 @@ public sealed class TilesetCanvas : Control
     {
         base.OnPointerMoved(e);
         HoverTile = TileAt(e.GetPosition(this));
+        if (_dragFrom is { } from && Document is not null)
+        {
+            var (c, r) = CellAt(e.GetPosition(this));
+            _draft = MapArea.Between(from.C, from.R, c, r);
+            InvalidateVisual();
+        }
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -119,6 +173,17 @@ public sealed class TilesetCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (SelectsArea && Document is not null && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            var from = CellAt(e.GetPosition(this));
+            if (TileAt(e.GetPosition(this)) < 0) return;
+            _dragFrom = from;
+            _draft = new MapArea(from.C, from.R, 1, 1);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            InvalidateVisual();
+            return;
+        }
         var t = TileAt(e.GetPosition(this));
         if (t >= 0) SelectedTile = t;
         e.Handled = true;

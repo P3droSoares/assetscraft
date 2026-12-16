@@ -61,6 +61,9 @@ public static class CommandResolver
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         dirs.Add(Path.Combine(home, ".local", "bin"));
 
+        if (command == "codex" && OperatingSystem.IsLinux())
+            dirs.Add("/usr/lib/chatgpt/resources");
+
         string[] candidates;
         if (OperatingSystem.IsWindows())
         {

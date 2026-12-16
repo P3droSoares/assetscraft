@@ -636,6 +636,18 @@
   </Style>
 
   <!-- ============ chat ============ -->
+  <Style Selector="Button.sticky-prompt">
+    <Setter Property="Background" Value="{DynamicResource ControlFill}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FieldBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sticky-prompt /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BoxShadow" Value="0 4 14 0 #50000000" />
+  </Style>
   <Style Selector="Border.msg-user">
     <Setter Property="Background" Value="{DynamicResource ControlFill}" />
     <Setter Property="BorderBrush" Value="Transparent" />

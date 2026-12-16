@@ -53,7 +53,7 @@
         </StackPanel>
         <ComboBox ItemsSource="{Binding RootList}" SelectedItem="{Binding SelectedRoot}" FontSize="12" Padding="8,2" MinHeight="0"
                   HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,0,4,0"
-                  ToolTip.Tip="O que mostrar: os arquivos do jogo ou os da conversa aberta (workspace do Claude)" />
+                  ToolTip.Tip="O que mostrar: os arquivos do jogo ou os da conversa aberta (workspace do agente)" />
       </DockPanel>
     </Border>
 

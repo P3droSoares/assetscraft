@@ -32,7 +32,7 @@
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Renomear" Command="{Binding RenameCommand}" />
                 <MenuItem Header="Reiniciar chat desta etapa" Command="{Binding Current.NewConversationCommand}"
-                          ToolTip.Tip="O Claude esquece o histórico; versões e arquivos continuam" />
+                          ToolTip.Tip="O agente esquece o histórico; versões e arquivos continuam" />
                 <Separator />
                 <MenuItem Header="Excluir asset…" Command="{Binding DeleteCommand}" />
               </MenuFlyout>

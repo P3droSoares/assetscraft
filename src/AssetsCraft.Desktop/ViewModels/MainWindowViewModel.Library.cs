@@ -100,6 +100,21 @@ public sealed partial class MainWindowViewModel
         if (ActiveGame is not { } game) return;
         try
         {
+            // saved in the game repository by Tecelume (here or on another machine): the conversation comes back from it
+            if (await Task.Run(() => GameMapFolder.Find(game, entry.Key)) is { } folder)
+            {
+                var restored = await Task.Run(() =>
+                {
+                    var p = _store.CreateForLibrary(game.Id, AssetKind.Map, entry.Name, entry.Key,
+                        p => p.GameFolder = Path.GetRelativePath(game.Path, folder).Replace('\\', '/'));
+                    GameMapFolder.Restore(p, game, adopt: true);
+                    _store.Save(p);
+                    return p;
+                });
+                AddNewAsset(restored).RefreshState();
+                InstallInBackground(restored); // the view renders the restored map once the dependencies are ready
+                return;
+            }
             var project = await Task.Run(() => _store.CreateForLibrary(game.Id, AssetKind.Map, entry.Name, entry.Key));
             var asset = AddNewAsset(project);
             InstallInBackground(project);
@@ -144,7 +159,7 @@ public sealed partial class MainWindowViewModel
             }
             asset.RefreshState();
             if (!ok)
-                session.AddAppChange("Não deu para carregar o sprite atual como v1; o Claude parte de assets/sprite-original.png.",
+                session.AddAppChange("Não deu para carregar o sprite atual como v1; o agente parte de assets/sprite-original.png.",
                     "A v1 automática (o sprite atual) falhou: crie o sprite.json a partir de assets/sprite-original.png " +
                     $"(`node tools/sprite.mjs inspect assets/sprite-original.png --to sprites/{SpriteSlug(r.Name)}.sprite.json`). Erro: " +
                     string.Join(" ", output.Split('\n').TakeLast(2)));

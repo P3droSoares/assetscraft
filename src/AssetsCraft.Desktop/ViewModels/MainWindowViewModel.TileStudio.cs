@@ -42,7 +42,7 @@ public sealed partial class MainWindowViewModel
         // the tile studio opens its pixel editor next to the chat: draw by hand or ask Claude
         if (ok && vm is not null) OpenPixelEditor(vm);
         if (!ok)
-            session.AddAppChange("Não deu para carregar o tile atual como v1; o Claude parte de assets/tile-original.png.",
+            session.AddAppChange("Não deu para carregar o tile atual como v1; o agente parte de assets/tile-original.png.",
                 "A v1 automática (o tile atual) falhou: crie sprites/tile.sprite.json a partir de assets/tile-original.png " +
                 "(`node tools/sprite.mjs inspect assets/tile-original.png --to sprites/tile.sprite.json`). Erro: " +
                 string.Join(" ", output.Split('\n').TakeLast(2)));
@@ -54,13 +54,13 @@ public sealed partial class MainWindowViewModel
         var mapItem = _allAssets.SelectMany(a => a.Conversations).FirstOrDefault(c => c.Project.Id == t.MapConversationId);
         if (mapItem is null) return (false, "O mapa deste tile não existe mais.");
         var mapSession = _sessions.Get(mapItem.Project);
-        if (mapSession.IsBusy) return (false, $"O Claude está trabalhando no mapa “{mapItem.Name}”: espere ele terminar.");
+        if (mapSession.IsBusy) return (false, $"O agente está trabalhando no mapa “{mapItem.Name}”: espere ele terminar.");
         if (mapSession.ResolveWorkspaceFile(t.MapSource) is not { } sourceFile) return (false, $"Não achei {t.MapSource} na conversa do mapa.");
 
         // one tile, real size: the sheet must start with it at (0,0), exported without scale
         var (w, h) = SpriteSheet.ReadPngSize(versionPath);
         if (ExportScale(versionPath) is > 1 and var scale)
-            return (false, $"Esta versão foi exportada ampliada {scale}x: peça ao Claude para exportar em escala 1.");
+            return (false, $"Esta versão foi exportada ampliada {scale}x: peça ao agente para exportar em escala 1.");
         if (w < t.TileWidth || h < t.TileHeight)
             return (false, $"A versão tem {w}×{h} px; o tile do mapa é {t.TileWidth}×{t.TileHeight}.");
 
@@ -95,7 +95,7 @@ public sealed partial class MainWindowViewModel
                       $"a imagem {relative} com o nome \"celula_{t.X}_{t.Y}\" e \"cellTiles\" {{\"{t.X},{t.Y}\": \"celula_{t.X}_{t.Y}\"}} " +
                       $"nessa camada, gerando a {newest}. Preserve isso.");
             foreach (var a in _allAssets) a.RefreshState();
-            return (true, $"Aplicado {what} do mapa “{mapItem.Name}” → {newest}. Para o jogo ver: Enviar ao jogo (com o export baked).");
+            return (true, $"Aplicado {what} do mapa “{mapItem.Name}” → {newest}. Para o jogo ver: Enviar ao jogo.");
         }
         catch (Exception ex)
         {

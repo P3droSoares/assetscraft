@@ -17,12 +17,15 @@ public sealed class ProjectSession : IAsyncDisposable
 
     private readonly ProjectStore _store;
     private readonly ClaudeCodeSession _claude;
+    private readonly CodexSession _codex;
+    public bool UsesCodex => ModelCatalog.IsCodex(Project.Model);
     private readonly object _lock = new();
     private readonly List<ChatMessage> _messages;
     private readonly string _chatFile;
     private bool _disposed;
 
     private readonly SharedRuntime _runtime;
+    private bool _artCodeNoted;
 
     public ProjectSession(SpriteProject project, ProjectStore store, SharedRuntime runtime, ClaudeCodeOptions options)
     {
@@ -37,14 +40,22 @@ public sealed class ProjectSession : IAsyncDisposable
         // new sprites and tiles follow the style of the PNGs already in the linked game (animations keep their base)
         var instructions = project.Kind == AssetKind.Dev ? kind.Instructions
             : (project.Kind is AssetKind.Sprite or AssetKind.Tile or AssetKind.Map
-                ? kind.Instructions + "\n\n" + GameStyleSample.Instructions
+                ? kind.Instructions + "\n\n" + GameStyleSample.Instructions + "\n\n" + GameArtCode.Instructions
                 : kind.Instructions) + "\n\n" + GamePalette.Instructions;
         if (project.TileEdit is { } te) instructions += "\n\n" + TileEditBrief(te);
         if (project.GameSprite is { } gs) instructions += "\n\n" + GameSpriteBrief(gs);
-        _claude = project.Kind == AssetKind.Dev
-            ? new ClaudeCodeSession(DevOptions(options, instructions, project), WorkDir, project.SessionId)
-            : new ClaudeCodeSession(options.WithAppendedPrompt(instructions), project.Path, project.SessionId);
-        if (project.Model is not null) _claude.Model = project.Model;
+        var agentOptions = IsDev ? DevOptions(options, instructions, project) : options.WithAppendedPrompt(instructions);
+        // the game's pixel art guide, refreshed before every message (SyncGuide); used only while the file exists
+        if (PixelArtGuide.AppliesTo(project.Kind)) agentOptions.AppendSystemPromptFile = PixelArtGuide.WorkspacePath(project.Path);
+        if (project.Model is null && project.SessionId is null && !File.Exists(CommandResolver.Resolve(options.ExecutablePath))
+            && File.Exists(CommandResolver.Resolve("codex")))
+        {
+            project.Model = ModelCatalog.Codex;
+            _store.Save(project);
+        }
+        _codex = new CodexSession(agentOptions, WorkDir, OnClaudeEvent);
+        _claude = new ClaudeCodeSession(agentOptions, WorkDir, project.SessionId);
+        if (!UsesCodex && project.Model is not null) _claude.Model = project.Model;
         _claude.EventReceived += OnClaudeEvent;
 
         SyncManagedFiles(store.TemplateDir, project.Path, project.Kind);
@@ -97,7 +108,7 @@ public sealed class ProjectSession : IAsyncDisposable
     }
 
     public SpriteProject Project { get; }
-    public bool IsBusy => _claude.IsBusy;
+    public bool IsBusy => _claude.IsBusy || _codex.IsBusy;
     public bool IsDev => Project.Kind == AssetKind.Dev;
 
     /// <summary>Where Claude works: the game repository for Desenvolvimento, the workspace for assets.</summary>
@@ -145,13 +156,22 @@ public sealed class ProjectSession : IAsyncDisposable
     /// <summary>Model actually reported by Claude Code in the last session start.</summary>
     public string? ActiveModel { get; private set; }
 
+    public void SetAutoSend(bool on)
+    {
+        if (Project.AutoSend == on) return;
+        Project.AutoSend = on;
+        _store.Save(Project);
+    }
+
     public void SetModel(string? modelId)
     {
         if (string.Equals(Project.Model, modelId, StringComparison.Ordinal)) return;
-        _claude.Model = modelId ?? _options.Model; // throws while busy
+        if (IsBusy) throw new InvalidOperationException("Aguarde o agente terminar.");
+        if (!ModelCatalog.IsCodex(modelId)) _claude.Model = modelId ?? _options.Model;
+        ActiveModel = null;
         Project.Model = modelId;
         _store.Save(Project);
-        AddMessage(new ChatMessage { Role = ChatRole.System, Text = $"Modelo: {ModelCatalog.Find(modelId).Label}" });
+        AddMessage(new ChatMessage { Role = ChatRole.System, Text = AgentHandoff.ModelLine + ModelCatalog.Find(modelId).Label });
     }
 
     /// <summary>Short status line (npm install, studio, etc.). Null when idle.</summary>
@@ -203,13 +223,26 @@ public sealed class ProjectSession : IAsyncDisposable
         try { GamePalette.SyncInto(Project.Path, Palette); } catch { /* next send retries */ }
     }
 
+    /// <summary>The linked game's pixel art guide reaches the agent on the next message (see <see cref="PixelArtGuide"/>).</summary>
+    public bool HasGuide { get; private set; }
+
+    /// <summary>Copies the game's current pixel art guide into the conversation (or removes the copy).</summary>
+    public void SyncGuide(GameProject? game)
+    {
+        try { HasGuide = PixelArtGuide.SyncInto(Project.Path, game, Project.Kind); } catch { /* next send retries */ }
+    }
+
     /// <summary>Refreshes references/game-style/ from the linked game (sprites, tiles and maps).</summary>
     public int SyncGameStyle(GameProject? game)
     {
         if (Project.Kind is not (AssetKind.Sprite or AssetKind.Tile or AssetKind.Map)) return 0;
         if (Project.Kind == AssetKind.Map) GameMapsCount = GameMapsSample.Sync(Project, game);
+        GameArtCount = GameArtCode.Sync(Project, game);
         return GameStyleCount = GameStyleSample.Sync(Project, game);
     }
+
+    /// <summary>Files of the game's art generator copied to references/game-art/ (0 = its art is not made in code).</summary>
+    public int GameArtCount { get; private set; }
 
     /// <summary>Map files of the linked game copied as format reference (map conversations only).</summary>
     public int GameMapsCount { get; private set; }
@@ -228,6 +261,7 @@ public sealed class ProjectSession : IAsyncDisposable
 
         var attached = new List<string>();
         var images = new List<ImageInput>();
+        var imagePaths = new List<string>();
         var notes = new StringBuilder();
         try
         {
@@ -256,7 +290,8 @@ public sealed class ProjectSession : IAsyncDisposable
 
                 if (kind == "imagem" && size <= MaxInlineImageBytes && ImageMediaType(full) is { } mt)
                 {
-                    images.Add(new ImageInput(mt, await File.ReadAllBytesAsync(full)));
+                    imagePaths.Add(full);
+                    if (!UsesCodex) images.Add(new ImageInput(mt, await File.ReadAllBytesAsync(full)));
                     notes.AppendLine($"- `{Shown(rel)}` (imagem, {tag}, anexada acima)");
                 }
                 else
@@ -280,13 +315,15 @@ public sealed class ProjectSession : IAsyncDisposable
         }
 
         var isFirstRequest = !Messages.Any(m => m.Role == ChatRole.User);
+        var handoff = HandoffBrief(); // before this message: what the other agent did that this one hasn't seen
         if (isFirstRequest && Project.Kind is not (AssetKind.Animation or AssetKind.Dev)) AddMilestone(Milestones.Describe, "Descrever");
-        AddMessage(new ChatMessage
+        var userMessage = new ChatMessage
         {
             Role = ChatRole.User,
             Text = text.Length > 0 ? text : "(referências anexadas)",
             Attachments = attached.Count > 0 ? attached : null,
-        });
+        };
+        AddMessage(userMessage);
         if (isFirstRequest && Project.AutoName) _ = AutoTitleAsync(text, attached);
 
         var prompt = text;
@@ -308,19 +345,80 @@ public sealed class ProjectSession : IAsyncDisposable
         if (!IsDev && Palette is { } pal)
             prompt += $"\n\n---\nPaleta do jogo ativa: \"{pal.Name}\", {pal.Colors.Count} cores ({GamePalette.WorkspaceFile}). " +
                       "Use somente essas cores (\"palette\": \"game\").";
+        if (GameArtCount > 0 && !_artCodeNoted)
+        {
+            // once per app run: also reaches long conversations started before the game's art code was copied
+            _artCodeNoted = true;
+            prompt += $"\n\n---\nGerador de arte do jogo: {GameArtCount} arquivos em {GameArtCode.Folder}/ (veja o INDEX.md). " +
+                      "Desenhe tiles e sprites por script (scripts/*.mjs) com a paleta e as técnicas dele, não digitando pixels.";
+        }
         if (isFirstRequest && GameStyleCount > 0)
             prompt += $"\n\n---\nEstilo do jogo: há {GameStyleCount} PNGs do projeto em {GameStyleSample.Folder}/ (veja o INDEX.md). " +
                       "Analise-os antes de desenhar e siga esse estilo, a menos que eu peça outro.";
 
+        // a session that has read too much draws worse, forgets and costs more: compact it first (same session)
+        if (!UsesCodex && Project.SessionId is not null && Project.ContextTokens >= CompactTokens && !_claude.IsBusy &&
+            !await CompactAsync(beforeMessage: true) && _stopRequested)
+        {
+            AddMessage(new ChatMessage { Role = ChatRole.System, Text = "Compactação interrompida: a mensagem não foi enviada. Envie de novo quando quiser." });
+            return;
+        }
+
+        if (handoff is not null) prompt = handoff + prompt;
+        MarkSeen(userMessage.Id);
+
         try
         {
-            await _claude.SendAsync(prompt, images);
+            if (UsesCodex) _codex.Send(Project.CodexThreadId, ModelCatalog.CodexModel(Project.Model), prompt, imagePaths);
+            else await _claude.SendAsync(prompt, images);
         }
         catch (Exception ex)
         {
-            AddMessage(new ChatMessage { Role = ChatRole.Error, Text = $"Falha ao falar com o Claude Code: {ex.Message}" });
+            AddMessage(new ChatMessage { Role = ChatRole.Error, Text = $"Falha ao falar com o agente: {ex.Message}" });
         }
         NotifyChanged();
+    }
+
+    /// <summary>
+    /// What the other agent did since this one last spoke (null: nothing, or this agent is up to date), with a line in
+    /// the chat saying it was passed on. Called before the user's new message is added.
+    /// </summary>
+    private string? HandoffBrief()
+    {
+        var messages = Messages;
+        var (seen, hasContext, other) = UsesCodex
+            ? (Project.CodexSeenId, Project.CodexThreadId is not null, "Claude Code")
+            : (Project.ClaudeSeenId, Project.SessionId is not null, "Codex");
+        // conversations from before the marks: deduced from the "Modelo:" lines of the chat
+        var missed = seen is null && hasContext
+            ? AgentHandoff.InferMissed(messages, UsesCodex, IsCodexLabel,
+                startsCodex: Project.SessionIds.Count == 0 && Project.CodexThreadId is not null)
+            : AgentHandoff.Missed(messages, seen, hasContext);
+        if (missed is null) return null;
+        AddMessage(new ChatMessage
+        {
+            Role = ChatRole.System,
+            Text = $"Histórico passado para {(UsesCodex ? "o Codex" : "o Claude Code")}: " +
+                   $"{missed.Count(m => m.Role is ChatRole.User or ChatRole.Assistant)} mensagens feitas com {other}.",
+        });
+        return AgentHandoff.Brief(missed, other);
+    }
+
+    /// <summary>Is the model of a "Modelo:" line Codex (null: a label no longer known).</summary>
+    private static bool? IsCodexLabel(string label)
+    {
+        if (ModelCatalog.All.FirstOrDefault(m => m.Label == label) is { } known) return ModelCatalog.IsCodex(known.Id);
+        if (label.Contains("Codex", StringComparison.OrdinalIgnoreCase) || label.StartsWith("GPT", StringComparison.OrdinalIgnoreCase)) return true;
+        string[] claude = ["Claude", "Fable", "Opus", "Sonnet", "Haiku", "Padrão"];
+        return claude.Any(c => label.Contains(c, StringComparison.OrdinalIgnoreCase)) ? false : null;
+    }
+
+    /// <summary>The active agent's context holds the chat up to <paramref name="id"/>.</summary>
+    private void MarkSeen(Guid id)
+    {
+        if (UsesCodex) Project.CodexSeenId = id;
+        else Project.ClaudeSeenId = id;
+        _store.Save(Project);
     }
 
     /// <summary>Path of an attachment as Claude sees it: Desenvolvimento works in the game repo, so absolute.</summary>
@@ -337,6 +435,7 @@ public sealed class ProjectSession : IAsyncDisposable
             Renamed?.Invoke();
         }
 
+        if (UsesCodex) return;
         var workDir = Path.Combine(_store.Root, "usage"); // shared scratch cwd for one-shot calls
         var better = await ConversationTitler.GenerateAsync(_options, workDir, request, attachments);
         if (_disposed || better is null || !Project.AutoName || better == Project.Name) return;
@@ -377,14 +476,70 @@ public sealed class ProjectSession : IAsyncDisposable
         _ => null,
     };
 
-    public Task InterruptAsync() => _claude.InterruptAsync();
+    public Task InterruptAsync()
+    {
+        _stopRequested = true;
+        return UsesCodex ? _codex.InterruptAsync() : _claude.InterruptAsync();
+    }
+
+    /// <summary>Above this the next message first compacts the context (Opus reads 200k+, but draws worse and costs more).</summary>
+    public const int CompactTokens = 150_000;
+
+    /// <summary>What the summary of /compact must keep: what the user decided matters more than how we got there.</summary>
+    private const string CompactFocus =
+        "Preserve as decisões e preferências do usuário (o que ele aprovou, recusou e corrigiu, com as palavras dele quando " +
+        "forem regras), o estado atual dos arquivos (scripts, sprites, regras, mapa, última versão gerada) e o pedido em " +
+        "andamento. Descarte o passo a passo de tentativas que já foram substituídas. Lembre de manter o NOTAS.md atualizado.";
+
+    private TaskCompletionSource<bool>? _compactDone; // set while a /compact turn runs
+    private bool _stopRequested;
+
+    /// <summary>Context tokens of the current session (0 = new).</summary>
+    public int ContextTokens => UsesCodex ? 0 : Project.ContextTokens;
+
+    /// <summary>
+    /// "Compactar": /compact in the same session. Claude Code replaces the history with a summary, so the chat goes on
+    /// lighter without losing the thread. False when it failed or was stopped.
+    /// </summary>
+    public async Task<bool> CompactAsync(bool beforeMessage = false)
+    {
+        if (UsesCodex || Project.SessionId is null || _claude.IsBusy || _compactDone is not null) return false;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _compactDone = done;
+        _stopRequested = false;
+        AddMessage(new ChatMessage
+        {
+            Role = ChatRole.System,
+            Text = $"Compactando o contexto ({Math.Max(1, Project.ContextTokens / 1000)} mil tokens)…" +
+                   (beforeMessage ? " A mensagem vai em seguida." : ""),
+        });
+        try
+        {
+            await _claude.SendAsync("/compact " + CompactFocus);
+            return await done.Task;
+        }
+        catch (Exception ex)
+        {
+            AddMessage(new ChatMessage { Role = ChatRole.Error, Text = $"Não foi possível compactar: {ex.Message}" });
+            return false;
+        }
+        finally
+        {
+            _compactDone = null;
+            NotifyChanged();
+        }
+    }
 
     public void ClearChat()
     {
         lock (_lock) _messages.Clear();
+        Project.CodexThreadId = null;
         Project.SessionId = null;
+        Project.ClaudeSeenId = null;
+        Project.CodexSeenId = null;
+        Project.ContextTokens = 0;
         _store.Save(Project);
-        _claude.Kill();
+        _claude.StartFresh(); // only killing would --resume the same session on the next message
         PersistChat();
         NotifyChanged();
     }
@@ -397,10 +552,20 @@ public sealed class ProjectSession : IAsyncDisposable
             RateLimitReceived?.Invoke(rl.Windows);
             return;
         }
+        if (e is ContextUsageEvent cu)
+        {
+            Project.ContextTokens = cu.Tokens; // saved with the project at the end of the turn
+            return;
+        }
         lock (_lock)
         {
             switch (e)
             {
+                case SessionInitEvent { Model: ModelCatalog.Codex } codex:
+                    Project.CodexThreadId = codex.SessionId;
+                    _store.Save(Project);
+                    break;
+
                 case SessionInitEvent init:
                     ActiveModel = init.Model;
                     if (Project.SessionId != init.SessionId || !Project.SessionIds.Contains(init.SessionId))
@@ -452,6 +617,26 @@ public sealed class ProjectSession : IAsyncDisposable
                     }
                     break;
 
+                case CompactedEvent compact:
+                    if (compact.PostTokens is { } post) Project.ContextTokens = post;
+                    _messages.Add(new ChatMessage
+                    {
+                        Role = ChatRole.System,
+                        Text = $"Contexto compactado{(compact.Trigger == "auto" ? " pelo Claude Code" : "")}: " +
+                               $"{(compact.PreTokens ?? 0) / 1000} → {(compact.PostTokens ?? 0) / 1000} mil tokens. " +
+                               "O histórico virou um resumo; os arquivos e o NOTAS.md continuam iguais.",
+                    });
+                    break;
+
+                case TurnCompletedEvent compacted when _compactDone is { } compacting:
+                    // the /compact turn: its summary line comes from CompactedEvent, no "Ns · passos · US$" line
+                    FinishStreamingLocked();
+                    foreach (var m in _messages.Where(m => m.IsPending)) m.IsPending = false;
+                    if (compacted.IsError)
+                        _messages.Add(new ChatMessage { Role = ChatRole.Error, Text = $"A compactação falhou ({compacted.Subtype})." });
+                    compacting.TrySetResult(!compacted.IsError);
+                    break;
+
                 case TurnCompletedEvent done:
                     FinishStreamingLocked();
                     foreach (var m in _messages.Where(m => m.IsPending)) m.IsPending = false;
@@ -464,9 +649,11 @@ public sealed class ProjectSession : IAsyncDisposable
                         Role = done.IsError ? ChatRole.Error : ChatRole.System,
                         Text = done.IsError ? $"Turno terminou com erro ({done.Subtype}). {done.Result}" : info.ToString(),
                     });
+                    MarkSeenLocked(); // saved with the project right below (PersistChat)
                     break;
 
                 case ProcessExitedEvent exit:
+                    _compactDone?.TrySetResult(false);
                     FinishStreamingLocked();
                     foreach (var m in _messages.Where(m => m.IsPending)) m.IsPending = false;
                     _messages.Add(new ChatMessage
@@ -475,6 +662,7 @@ public sealed class ProjectSession : IAsyncDisposable
                         Text = $"Processo do Claude Code encerrou (código {exit.ExitCode}). " +
                                "A próxima mensagem retoma a sessão.\n\n```\n" + Tail(exit.StdErrTail, 1500) + "\n```",
                     });
+                    MarkSeenLocked(); // what it did before exiting is in the session it resumes
                     break;
             }
         }
@@ -485,6 +673,13 @@ public sealed class ProjectSession : IAsyncDisposable
         else if (e is not TextDeltaEvent) PersistChat(touchProject: false);
         NotifyChanged();
         if (e is TurnCompletedEvent or ProcessExitedEvent) TurnCompleted?.Invoke();
+    }
+
+    private void MarkSeenLocked()
+    {
+        if (_messages.LastOrDefault() is not { } last) return;
+        if (UsesCodex) Project.CodexSeenId = last.Id;
+        else Project.ClaudeSeenId = last.Id;
     }
 
     private void FinishStreamingLocked()
@@ -577,7 +772,7 @@ public sealed class ProjectSession : IAsyncDisposable
             messages.Add(new ChatMessage
             {
                 Role = ChatRole.System,
-                Text = "O app foi fechado no meio desta resposta. O que o Claude já gerou continua nos arquivos; a próxima mensagem retoma a sessão.",
+                Text = "O app foi fechado no meio desta resposta. O que o agente já gerou continua nos arquivos; a próxima mensagem retoma a sessão.",
             });
         return messages;
     }
@@ -663,6 +858,53 @@ public sealed class ProjectSession : IAsyncDisposable
         var rel = Path.GetRelativePath(game.Path, dest).Replace('\\', '/');
         AddMilestone(Milestones.Send, $"Enviado ao jogo · {Path.GetFileName(sheetFull)} → {rel}");
         return dest;
+    }
+
+    private readonly SemaphoreSlim _gameFolderLock = new(1, 1);
+
+    /// <summary>Mirrors the map's source into the game repository (<see cref="GameMapFolder"/>). Never throws.</summary>
+    public async Task<int> SaveToGameFolderAsync(GameProject game, string? mapSource)
+    {
+        if (!IsMap) return 0;
+        await _gameFolderLock.WaitAsync();
+        try
+        {
+            var before = Project.GameFolder;
+            var n = await Task.Run(() => GameMapFolder.Save(Project, game, mapSource));
+            if (before != Project.GameFolder) _store.Save(Project);
+            return n;
+        }
+        catch (Exception) { return 0; }
+        finally { _gameFolderLock.Release(); }
+    }
+
+    /// <summary>Takes what changed in the game repository's copy of the map (git pull on another machine). Never throws.</summary>
+    public async Task<int> RestoreFromGameFolderAsync(GameProject game, bool adopt = false)
+    {
+        if (!IsMap) return 0;
+        await _gameFolderLock.WaitAsync();
+        try
+        {
+            var n = await Task.Run(() => GameMapFolder.Restore(Project, game, adopt));
+            _store.Save(Project);
+            return n;
+        }
+        catch (Exception) { return 0; }
+        finally { _gameFolderLock.Release(); }
+    }
+
+    /// <summary>The restored map was rendered again: the game files count as sent from that version.</summary>
+    public void AdoptRenderedVersion(string versionPng)
+    {
+        if (!IsMap || Project.SentFiles.Count == 0) return;
+        GameMapFolder.AdoptVersion(Project, versionPng);
+        _store.Save(Project);
+    }
+
+    /// <summary>The map files sent earlier are all in the game's Content.mgcb (added if not), so the build carries them.</summary>
+    public void RegisterSentContent(GameProject game)
+    {
+        if (IsMap && ConversationFiles.RegisterSentFiles(Project, game)) _store.Save(Project);
     }
 
     /// <summary>Undoes the last send: deletes the PNG from the game and restores what it had replaced.</summary>
@@ -773,6 +1015,7 @@ public sealed class ProjectSession : IAsyncDisposable
         _disposed = true;
         _claude.EventReceived -= OnClaudeEvent;
         _claude.Kill();
+        await _codex.InterruptAsync();
         await _claude.DisposeAsync();
     }
 }

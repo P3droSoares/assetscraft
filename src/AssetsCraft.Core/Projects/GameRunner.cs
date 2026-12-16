@@ -7,7 +7,7 @@ namespace AssetsCraft.Core.Projects;
 public enum GameRunState { Idle, Building, Running, BuildFailed, Crashed }
 
 /// <summary>
-/// "Abrir jogo": builds the linked game's executable project with <c>dotnet build</c> and starts it. If the game is
+/// "Executar" (F5): builds the linked game's executable project with <c>dotnet build</c> and starts it. If the game is
 /// already open (started here or anywhere else, e.g. by another terminal) it is closed first, so one click always
 /// shows the latest assets. Only processes running the game's own build output are ever closed.
 /// </summary>
@@ -132,9 +132,14 @@ public sealed class GameRunner : IDisposable
                 if (!ReferenceEquals(_game, p)) return;
                 int exit;
                 try { exit = p.ExitCode; } catch { exit = 0; }
+                // Exited can come before the last lines of output: wait for them, the crash reason is there
+                try { Task.Run(() => p.WaitForExit()).Wait(3000); } catch { /* gone */ }
+                if (!ReferenceEquals(_game, p)) return;
                 _game = null;
                 if (exit != 0 && exit != 137 && exit != 143 && (DateTime.Now - started).TotalSeconds < 120)
-                    Set(GameRunState.Crashed, $"O jogo fechou com erro (código {exit}). Veja o log.");
+                    Set(GameRunState.Crashed, CrashReason() is { } why
+                        ? $"O jogo fechou com erro: {why}"
+                        : $"O jogo fechou com erro (código {exit}). Veja o log.");
                 else Set(GameRunState.Idle, "Jogo fechado.");
             };
             p.Start();
@@ -253,6 +258,17 @@ public sealed class GameRunner : IDisposable
             throw;
         }
         return p.ExitCode;
+    }
+
+    /// <summary>"System.IO.FileNotFoundException: Error loading …" from the .NET crash report in the game's output.</summary>
+    private string? CrashReason()
+    {
+        List<string> lines;
+        lock (_lock) lines = _log.ToList();
+        const string Mark = "Unhandled exception.";
+        var line = lines.LastOrDefault(l => l.StartsWith(Mark, StringComparison.Ordinal))?[Mark.Length..].Trim();
+        if (string.IsNullOrEmpty(line)) return null;
+        return line.Length > 180 ? line[..180] + "…" : line;
     }
 
     private IEnumerable<string> ErrorLines()

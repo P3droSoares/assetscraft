@@ -6,7 +6,7 @@ using AssetsCraft.Core.Sessions;
 
 namespace AssetsCraft.Desktop.ViewModels;
 
-/// <summary>"Abrir jogo / Reabrir jogo": build and (re)start the linked game to test what was just sent.</summary>
+/// <summary>"Executar / Reiniciar" (F5): build and (re)start the linked game to test what was just sent.</summary>
 public sealed partial class MainWindowViewModel
 {
     private readonly GameRunner _runner = new();
@@ -19,10 +19,10 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _isGameRunning;
     [ObservableProperty] private bool _gameRunFailed;
 
-    public string RunGameLabel => IsGameBuilding ? "Compilando…" : IsGameRunning ? "Reabrir jogo" : "Abrir jogo";
+    public string RunGameLabel => IsGameBuilding ? "Compilando…" : IsGameRunning ? "Reiniciar" : "Executar";
     public string RunGameTip => IsGameRunning
-        ? "Fecha o jogo, compila de novo e reabre com os assets novos"
-        : "Compila o jogo (dotnet build) e abre — se ele já estiver aberto em outro lugar, é fechado e reaberto";
+        ? "Reiniciar (F5): fecha o jogo, compila de novo e reabre com os assets novos"
+        : "Executar (F5): compila o jogo (dotnet build) e abre — se ele já estiver aberto em outro lugar, é fechado e reaberto";
     public bool HasGameLog => GameLog.Length > 0;
 
     partial void OnIsGameBuildingChanged(bool value) => NotifyRunLabels();
@@ -35,10 +35,9 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(RunGameTip));
         RunGameCommand.NotifyCanExecuteChanged();
         StopGameCommand.NotifyCanExecuteChanged();
-        IntegrateBakedCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanRunGame() => HasGame && !IsGameBuilding && !IsIntegrating;
+    private bool CanRunGame() => HasGame && !IsGameBuilding;
     private bool CanStopGame() => HasGame && (IsGameRunning || IsGameBuilding);
 
     [RelayCommand(CanExecute = nameof(CanRunGame))]
@@ -47,6 +46,7 @@ public sealed partial class MainWindowViewModel
         if (ActiveGame is not { } game) return;
         HookRunner();
         await SendNewerVersionsAsync(game);
+        await RegisterSentContentAsync(game);
         await _runner.RunAsync(game);
     }
 
@@ -54,7 +54,7 @@ public sealed partial class MainWindowViewModel
     private sealed record Outdated(ConversationItem Conversation, string Sent, FileInfo Newest);
 
     /// <summary>
-    /// "Abrir jogo" only builds what is in the game: if a sent asset has newer versions here (the map was changed
+    /// "Executar" only builds what is in the game: if a sent asset has newer versions here (the map was changed
     /// after sending), offer to send them first, so the game opens with what the user is looking at.
     /// </summary>
     private async Task SendNewerVersionsAsync(GameProject game)
@@ -91,6 +91,26 @@ public sealed partial class MainWindowViewModel
         }
         foreach (var a in _allAssets) a.RefreshState();
         if (failed.Count > 0) Error = "Não foi possível enviar: " + string.Join("; ", failed);
+    }
+
+    /// <summary>
+    /// Map files sent before the app put them in Content.mgcb (a tile layer added later) are not in the build: the game
+    /// would close while loading them. Register them before building.
+    /// </summary>
+    private async Task RegisterSentContentAsync(GameProject game)
+    {
+        var failed = new List<string>();
+        foreach (var c in _allAssets.Where(a => a.Project.GameId == game.Id).SelectMany(a => a.Conversations))
+        {
+            if (c.Project.SentFiles.Count == 0) continue;
+            try
+            {
+                var session = _sessions.Get(c.Project);
+                await Task.Run(() => session.RegisterSentContent(game));
+            }
+            catch (Exception ex) { failed.Add($"{c.Name}: {ex.Message}"); }
+        }
+        if (failed.Count > 0) Error = "Não foi possível registrar no Content.mgcb: " + string.Join("; ", failed);
     }
 
     /// <summary>"capitulo1-v23.png" → "capitulo1": versions of the same file share it.</summary>
